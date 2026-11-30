@@ -26,7 +26,7 @@
 
 mysql:
   - { package: mysql,                repo: mysql84,    status: done, source_type: tarball, vendor: Oracle,  page: https://dev.mysql.com/downloads/mysql/,
-      verify: "MD5(다운로드 페이지) + GPG(.asc)", notes: "8.4 LTS. 전체(non-minimal) glibc2.28 tarball, 디버그 바이너리 제외, lib/private 번들 라이브러리는 Requires 제외. X.Y.Z.1 긴급 수정 릴리스 있음(8.4.13.1)" }
+      verify: "MD5(다운로드 페이지) + GPG(.asc)", notes: "8.4 LTS. 전체(non-minimal) glibc2.28 tarball, 디버그 바이너리 제외, lib/private 번들 라이브러리는 Requires 제외. X.Y.Z.1 긴급 수정 릴리스 있음(8.4.13.1). 감사 플러그인 server_audit(bylee5/mysql-server-audit) 포함: 같은 버전 MySQL 소스로 플러그인만 컴파일, my.cnf 에 기본 비활성화(logging OFF)로 적재" }
   - { package: mysql,                repo: mysql97,    status: done, source_type: tarball, vendor: Oracle,  page: https://dev.mysql.com/downloads/mysql/,
       verify: "MD5 + GPG", notes: "9.7 LTS. mysql84 와 같은 구성 (9.7.4.1 같은 긴급 수정 릴리스 있음)" }
   - { package: mysql,                repo: mysql2610,  status: done, source_type: tarball, vendor: Oracle,  page: https://dev.mysql.com/downloads/mysql/,

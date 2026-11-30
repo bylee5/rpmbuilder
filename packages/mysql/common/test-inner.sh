@@ -3,13 +3,14 @@
 #   사용 가능: run, check, log, start_unit, wait_unit / OLD_VER, NEW_VER, REPO_ID, REL, PKG
 
 UNIT=/usr/lib/systemd/system/mysqld.service
-ERRLOG=/data/mysql/logs/mysqld.err
+ERRLOG=/data/mysql/logs/error.log
 
 # 긴급 수정 릴리스(예: 8.4.13.1)의 바이너리는 원래 버전(8.4.13)을 표시하므로 앞 세 자리로 비교
 OLD_BIN="$(echo "$OLD_VER" | cut -d. -f1-3)"
 NEW_BIN="$(echo "$NEW_VER" | cut -d. -f1-3)"
 
-start_mysqld() { start_unit "$UNIT" "mysqladmin -uroot ping" "$ERRLOG" 300; }
+# 대기 900초: 여러 마이너 버전을 건너뛰는 업데이트(예: 8.4.7 → 8.4.13)는 첫 기동 때 데이터 사전 업그레이드에 수 분 걸림
+start_mysqld() { start_unit "$UNIT" "mysqladmin -uroot ping" "$ERRLOG" 900; }
 stop_mysqld()  { run "mysqladmin -uroot shutdown"; wait_unit; }
 
 # ---------- 6) 이전 버전 설치 ----------
@@ -35,6 +36,58 @@ done
 check "mysqld 라이브러리 누락 없음 (ldd)"  "! ldd /opt/mysql/bin/mysqld | grep -q 'not found'"
 check "mysql 라이브러리 누락 없음 (ldd)"   "! ldd /opt/mysql/bin/mysql  | grep -q 'not found'"
 
+# 감사 플러그인 server_audit (mysql84 는 반드시 포함, 다른 메이저는 포함된 경우에만 검사)
+AUDIT=0
+rpm -q --provides mysql | grep -q '^mysql-server-audit ' && AUDIT=1
+[ "$REPO_ID" = mysql84 ] && check "감사 플러그인 포함 (Provides mysql-server-audit)" "[ $AUDIT = 1 ]"
+# my.cnf 의 감사 설정값 (검사 기대값)
+audit_opt() { sed -n "s/^loose-server_audit_$1[[:space:]]*=[[:space:]]*//p" /etc/mysql/my.cnf | tail -1; }
+if [ "$AUDIT" = 1 ]; then
+  AUDIT_LOG="$(audit_opt file_path)"
+  AUDIT_BUF="$(audit_opt buffer_size)"
+  AUDIT_ON="$(audit_opt logging)"
+  echo "    my.cnf: file_path=$AUDIT_LOG buffer_size=$AUDIT_BUF logging=$AUDIT_ON"
+  check "my.cnf 감사 설정: audit.log, 4MB 버퍼, 기본 비활성화" \
+    "[ '$AUDIT_LOG' = /data/mysql/logs/audit.log ] && [ '$AUDIT_BUF' = 4194304 ] && [ '$AUDIT_ON' = OFF ]"
+  run "rpm -q --provides mysql | grep '^mysql-server-audit' | sed 's/^/    /'"
+  check "server_audit.so 설치됨"           "[ -x /opt/mysql/lib/plugin/server_audit.so ]"
+  check "server_audit.so 라이브러리 누락 없음 (ldd)" "! ldd /opt/mysql/lib/plugin/server_audit.so | grep -q 'not found'"
+  check "my.cnf 에 plugin-load-add = server_audit.so" \
+    "grep -Eq '^plugin-load-add[[:space:]]*=[[:space:]]*server_audit\.so' /etc/mysql/my.cnf"
+fi
+# 감사 플러그인 동작 검사 (서버 기동 후, root 비밀번호 설정 뒤 호출)
+check_audit() {
+  [ "$AUDIT" = 1 ] || return 0
+  check "server_audit ACTIVE, FORCE_PLUS_PERMANENT" \
+    "mysql -N -e \"SELECT PLUGIN_STATUS, LOAD_OPTION FROM information_schema.PLUGINS WHERE PLUGIN_NAME='server_audit'\" | grep -qx 'ACTIVE[[:space:]]*FORCE_PLUS_PERMANENT'"
+  check "server_audit_file_path = $AUDIT_LOG (my.cnf 값)" \
+    "mysql -N -e 'SELECT @@server_audit_file_path' | grep -qx '$AUDIT_LOG'"
+  check "server_audit_buffer_size = $AUDIT_BUF (my.cnf 값)" \
+    "mysql -N -e 'SELECT @@server_audit_buffer_size' | grep -qx '$AUDIT_BUF'"
+  check "server_audit_logging = $AUDIT_ON (my.cnf 값)" \
+    "mysql -N -e 'SELECT IF(@@server_audit_logging, \"ON\", \"OFF\")' | grep -qx '$AUDIT_ON'"
+  # 비활성화 상태에서는 접속해도 기록하지 않음
+  AUDIT_N0="$(cat $AUDIT_LOG 2>/dev/null | wc -l)"
+  mysql -N -e 'SELECT 1' >/dev/null 2>&1; sleep 1
+  check "비활성화 상태에서는 기록 안 함" \
+    "[ \"\$(cat $AUDIT_LOG 2>/dev/null | wc -l)\" -eq $AUDIT_N0 ]"
+  # 재기동 없이 켜기 (운영에서 필요할 때 쓰는 방법)
+  run "mysql -e 'SET GLOBAL server_audit_logging = ON'"
+  check "Server_audit_active = ON (SET GLOBAL 후)" \
+    "mysql -N -e \"SHOW GLOBAL STATUS LIKE 'Server_audit_active'\" | grep -Eqi '[[:space:]]ON$'"
+  mysql -N -e 'SELECT 1' >/dev/null 2>&1
+  mysql -uroot -pwrong-password -N -e 'SELECT 1' >/dev/null 2>&1
+  sleep 1   # ASYNC 기록: 파일에 나타나기까지 최대 10ms
+  check "감사 로그 생성 (mysql 소유, 0640)" \
+    "[ \"\$(stat -c '%U %a' $AUDIT_LOG)\" = 'mysql 640' ]"
+  check "감사 로그에 CONNECT 기록"         "grep -q ',root,localhost,[0-9]*,0,CONNECT,' $AUDIT_LOG"
+  check "감사 로그에 FAILED_CONNECT 기록 (1045)" "grep -q ',FAILED_CONNECT,.*,1045\$' $AUDIT_LOG"
+  check "UNINSTALL PLUGIN 거부 (FORCE_PLUS_PERMANENT)" \
+    "! mysql -e 'UNINSTALL PLUGIN server_audit' 2>/dev/null"
+  run "tail -3 $AUDIT_LOG | sed 's/^/    /'"
+  run "mysql -e 'SET GLOBAL server_audit_logging = $AUDIT_ON'"   # my.cnf 값으로 되돌림
+}
+
 # ---------- 7) 초기화 / 기동 / 데이터 저장 ----------
 log "7) 첫 기동: 자동 초기화 ($OLD_VER)"
 check "기동 전 datadir 비어 있음" "[ -z \"\$(ls -A /data/mysql/data)\" ]"
@@ -55,6 +108,7 @@ if start_mysqld; then
   check "lower_case_table_names = ${LCTN:-0} (my.cnf 값)" \
     "mysql -N -e 'SELECT @@lower_case_table_names' | grep -qx '${LCTN:-0}'"
   check "innodb_page_size = 16384"   "mysql -N -e 'SELECT @@innodb_page_size' | grep -qx 16384"
+  check_audit
   run "mysql -uroot -e \"CREATE DATABASE pkgtest; CREATE TABLE pkgtest.t (v VARCHAR(20)); INSERT INTO pkgtest.t VALUES ('$OLD_VER');\""
   stop_mysqld
 else
@@ -79,6 +133,7 @@ if start_mysqld; then
   check "서버 버전 $NEW_BIN"               "mysql -uroot -N -e 'SELECT VERSION()' | grep -q '^$NEW_BIN'"
   check "업데이트 전 데이터 유지"          "mysql -uroot -N -e 'SELECT v FROM pkgtest.t' | grep -qx '$OLD_VER'"
   check "재기동 시 다시 초기화하지 않음"   "[ \$(grep -c 'temporary password' $ERRLOG) -eq 1 ]"
+  check_audit
   stop_mysqld
 else
   FAIL=$((FAIL+1)); FAILED+=("mysqld 기동 ($NEW_VER)")

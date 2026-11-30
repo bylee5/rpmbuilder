@@ -1,0 +1,24 @@
+# --- 감사 로그: server_audit 플러그인 (mysql 패키지에 포함) ---
+# 로그 형식·변수는 AWS RDS for MySQL 의 MARIADB_AUDIT_PLUGIN 과 같음
+#   https://github.com/bylee5/mysql-server-audit
+# 확인: SHOW GLOBAL STATUS LIKE 'Server_audit%';  SHOW GLOBAL VARIABLES LIKE 'server_audit%';
+# 대부분의 값은 SET GLOBAL 로 바로 바꿀 수 있음 (write_strategy, buffer_size, file_mode 는 재기동 필요)
+[mysqld]
+plugin-load-add                     = server_audit.so
+# 'loose-' : 플러그인이 아직 적재되지 않은 상태에서도 모르는 옵션으로 기동 실패하지 않게 함
+#            (오타도 경고만 남기고 무시되므로 기동 후 SHOW GLOBAL VARIABLES 로 확인)
+# FORCE_PLUS_PERMANENT : 플러그인을 적재하지 못하면 서버가 기동하지 않고, UNINSTALL PLUGIN 도 불가
+loose-server-audit                  = FORCE_PLUS_PERMANENT
+# 기본은 비활성화 (플러그인은 적재된 상태). 켜기: SET GLOBAL server_audit_logging = ON (재기동 불필요)
+#   재기동 후에도 유지하려면 이 값을 ON 으로 변경
+loose-server_audit_logging          = OFF
+# 기록할 이벤트: CONNECT, QUERY, QUERY_DDL, QUERY_DML, QUERY_DML_NO_SELECT, QUERY_DCL (쉼표 구분)
+loose-server_audit_events           = CONNECT
+loose-server_audit_file_path        = /data/mysql/logs/audit.log
+# 100MB 마다 로테이션, 9개 보관 (최대 약 1GB)
+loose-server_audit_file_rotate_size = 100000000
+loose-server_audit_file_rotations   = 9
+# 메모리 버퍼 4MB (이중 버퍼라 최대 8MB 사용, 재기동해야 바뀜)
+loose-server_audit_buffer_size      = 4194304
+# 제외할 사용자 (쉼표 구분, 예: monitor,backup)
+loose-server_audit_excl_users       =

@@ -16,13 +16,14 @@
 #   yum install mysql
 #   vi /etc/mysql/my.cnf      (초기화 전에 확정해야 하는 값 확인)
 #   systemctl enable --now mysqld          (최초 기동 시 자동 초기화)
-#   grep 'temporary password' /data/mysql/logs/mysqld.err
+#   grep 'temporary password' /data/mysql/logs/error.log
 #
 # 업그레이드:
 #   같은 메이저(8.4.13 → 8.4.13.1): yum update mysql 후 systemctl restart mysqld
 #   다른 메이저(8.4 → 9.x 등)   : %pre 에서 차단, 별도 마이그레이션 절차로 진행
 #
 # 빌드 재료: mysql84.spec, mysqld.service, my.cnf  (spec 폴더 + ../common 폴더)
+#            server_audit.cnf + MySQL 소스 tarball + 플러그인 소스 (감사 플러그인, 아래 참고)
 # 빌드:
 #   sh build-rpm.sh packages/mysql/mysql84/mysql84.spec al2023                                  → 8.4.13.1-1.DBA
 #   sh build-rpm.sh packages/mysql/mysql84/mysql84.spec al2023 --define "mysql_ver 8.4.13"      → 8.4.13-1.DBA
@@ -37,6 +38,14 @@
 %global glibc      2.28
 %global prefix_dir /opt/mysql
 %global tarname    mysql-%{mysql_ver}-linux-glibc%{glibc}-%{_arch}
+
+# 감사 로그 플러그인 server_audit (https://github.com/bylee5/mysql-server-audit)
+#   MySQL 플러그인은 서버와 같은 버전의 소스로 빌드해야 하므로, 같은 버전의 MySQL 소스
+#   tarball 에 플러그인 소스를 넣고 플러그인만 컴파일해서 /opt/mysql/lib/plugin 에 넣는다.
+#   my.cnf 에 server_audit.cnf 내용을 덧붙여 기본으로 켠다.
+#   빼고 빌드: --without server_audit  /  플러그인 버전: --define "audit_ver X.Y.Z"
+%bcond_without server_audit
+%{!?audit_ver:%global audit_ver 0.2.0}
 
 # --- 미리 빌드된 바이너리 처리 ---
 # debuginfo 패키지 생성 안 함
@@ -67,6 +76,14 @@ URL:            https://dev.mysql.com/downloads/mysql/
 Source0:        http://dev.mysql.com/get/%{tarname}.tar.xz
 Source1:        mysqld.service
 Source2:        my.cnf
+%if %{with server_audit}
+Source3:        https://dev.mysql.com/get/Downloads/MySQL-%{major}/mysql-%{mysql_ver}.tar.gz
+Source4:        https://github.com/bylee5/mysql-server-audit/archive/refs/tags/v%{audit_ver}.tar.gz#/mysql-server-audit-%{audit_ver}.tar.gz
+Source5:        server_audit.cnf
+BuildRequires:  gcc gcc-c++ make cmake bison
+BuildRequires:  ncurses-devel openssl-devel libtirpc-devel rpcgen
+Provides:       mysql-server-audit = %{audit_ver}
+%endif
 ExclusiveArch:  x86_64 aarch64
 
 Requires(pre):  shadow-utils
@@ -75,12 +92,55 @@ Requires(pre):  shadow-utils
 Oracle MySQL %{mysql_ver}, repackaged from the generic Linux tarball
 (%{tarname}). Installed under %{prefix_dir}.
 Configuration: /etc/mysql/my.cnf, service: mysqld.service
+%if %{with server_audit}
+Includes the server_audit audit log plugin %{audit_ver}
+(%{prefix_dir}/lib/plugin/server_audit.so), enabled in my.cnf.
+%endif
 
 %prep
 %setup -q -n %{tarname}
+%if %{with server_audit}
+# MySQL 소스 + 플러그인 소스 (plugin/server_audit 에 넣음)
+(
+  cd %{_builddir}
+  rm -rf mysql-%{mysql_ver} mysql-server-audit-%{audit_ver} server_audit-build
+  tar xzf %{SOURCE3}
+  tar xzf %{SOURCE4}
+  rm -rf mysql-%{mysql_ver}/plugin/server_audit
+  cp -a mysql-server-audit-%{audit_ver}/src/server_audit mysql-%{mysql_ver}/plugin/server_audit
+  grep -q 'MYSQL_ADD_PLUGIN(server_audit' mysql-%{mysql_ver}/plugin/server_audit/CMakeLists.txt
+)
+%endif
 
 %build
-# 미리 빌드된 바이너리이므로 빌드 단계 없음
+# 서버는 미리 빌드된 바이너리를 그대로 쓴다. 감사 플러그인만 같은 버전 소스로 컴파일.
+%if %{with server_audit}
+mkdir -p %{_builddir}/server_audit-build
+cd %{_builddir}/server_audit-build
+cmake %{_builddir}/mysql-%{mysql_ver} \
+  -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+  -DWITH_SSL=system \
+  -DWITH_UNIT_TESTS=OFF \
+  -DWITH_ROUTER=OFF \
+  -DWITH_NDB=OFF \
+  -DWITH_NDBCLUSTER=OFF \
+  -DWITH_EXAMPLE_STORAGE_ENGINE=OFF \
+  > cmake.log 2>&1 || { tail -50 cmake.log; exit 1; }
+make %{?_smp_mflags} GenError server_audit
+%endif
+
+%check
+%if %{with server_audit}
+# 플러그인 단위 테스트 (서버 의존성 없는 포맷/버퍼/로테이션 부분)
+cd %{_builddir}
+g++ -std=c++17 -O1 -g -Wall -pthread \
+  -Imysql-%{mysql_ver}/plugin/server_audit -Imysql-%{mysql_ver}/include \
+  mysql-server-audit-%{audit_ver}/tests/unit/test_main.cc \
+  mysql-%{mysql_ver}/plugin/server_audit/audit_format.cc \
+  mysql-%{mysql_ver}/plugin/server_audit/audit_log_writer.cc \
+  -o server_audit-build/unit_tests
+server_audit-build/unit_tests
+%endif
 
 %install
 # 운영에 불필요한 디버그 서버와 플러그인 제외
@@ -111,6 +171,15 @@ done
 
 install -D -m 0644 %{SOURCE1} %{buildroot}%{_unitdir}/mysqld.service
 install -D -m 0644 %{SOURCE2} %{buildroot}%{_sysconfdir}/mysql/my.cnf
+
+%if %{with server_audit}
+so="$(find %{_builddir}/server_audit-build -name server_audit.so -type f | head -1)"
+[ -n "$so" ] || { echo "server_audit.so 가 빌드되지 않았습니다" >&2; exit 1; }
+install -m 0755 "$so" %{buildroot}%{prefix_dir}/lib/plugin/server_audit.so
+strip --strip-debug %{buildroot}%{prefix_dir}/lib/plugin/server_audit.so
+# my.cnf 에 감사 로그 설정 추가 ([mysqld] 구역을 다시 열어 덧붙임)
+{ echo; cat %{SOURCE5}; } >> %{buildroot}%{_sysconfdir}/mysql/my.cnf
+%endif
 
 %pre
 if [ $1 -gt 1 ]; then

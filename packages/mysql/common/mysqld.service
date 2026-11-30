@@ -4,7 +4,7 @@
 # 최초 기동 시 자동 초기화:
 #   my.cnf 의 datadir 이 비어 있으면 기동 전에 mysqld --initialize 를 실행한다.
 #   임시 root 비밀번호는 에러 로그에 남는다:
-#     grep 'temporary password' /data/mysql/logs/mysqld.err
+#     grep 'temporary password' /data/mysql/logs/error.log
 #   lower_case_table_names 등 초기화 이후 바꿀 수 없는 설정은 첫 기동 전에 my.cnf 에서 확정할 것.
 #   이미 초기화된 데이터가 있으면(재시작, 업그레이드) 아무것도 하지 않는다.
 #

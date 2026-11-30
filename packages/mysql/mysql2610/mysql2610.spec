@@ -16,7 +16,7 @@
 #   yum install mysql
 #   vi /etc/mysql/my.cnf      (초기화 전에 확정해야 하는 값 확인)
 #   systemctl enable --now mysqld          (최초 기동 시 자동 초기화)
-#   grep 'temporary password' /data/mysql/logs/mysqld.err
+#   grep 'temporary password' /data/mysql/logs/error.log
 #
 # 업그레이드:
 #   같은 메이저(26.10.0 → 26.10.0.1): yum update mysql 후 systemctl restart mysqld
