@@ -210,7 +210,7 @@ exit 0
 # 최초 설치 시에만 데이터 디렉터리 생성 (my.cnf 기본값 기준)
 # 업그레이드 때는 운영자가 바꾼 권한/경로를 건드리지 않는다.
 if [ $1 -eq 1 ]; then
-  # 상위 폴더는 755: 일반 사용자의 클라이언트도 소켓(/data/mysql/mysql.sock)에 접근 가능
+  # 상위 폴더는 755, 하위 폴더는 750 (소켓은 /tmp/mysql.sock 이라 일반 사용자도 접근 가능)
   [ -d /data/mysql ] || install -d -o mysql -g mysql -m 0755 /data/mysql
   for d in data logs binlog tmp; do
     [ -d /data/mysql/$d ] || install -d -o mysql -g mysql -m 0750 /data/mysql/$d
