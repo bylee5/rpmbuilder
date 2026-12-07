@@ -24,10 +24,10 @@ id tester >/dev/null 2>&1 || useradd -m tester
 
 # ---------- 6) 이전 버전 설치 ----------
 log "6) 특정 버전 설치: mysqltop-$OLD_VER"
-run "yum install -y --best mysqltop-$OLD_VER"
+run "yum install -y --best 'mysqltop-$OLD_VER-${OLD_REL:-$REL}.*'"
 run "yum list installed mysqltop 2>/dev/null | grep -E '^mysqltop\.' | sed 's/^/    /'"
 check "설치 버전 $OLD_VER"                 "rpm -q --qf '%{VERSION}' mysqltop | grep -qx '$OLD_VER'"
-check "설치 Release $REL"                  "rpm -q --qf '%{RELEASE}' mysqltop | grep -q '^$REL\.'"
+check "설치 Release ${OLD_REL:-$REL}"                  "rpm -q --qf '%{RELEASE}' mysqltop | grep -q '^${OLD_REL:-$REL}\.'"
 check "설치 저장소 @$REPO_ID"              "yum list installed mysqltop 2>/dev/null | grep -q '@$REPO_ID'"
 check "Epoch 2"                            "rpm -q --qf '%{EPOCH}' mysqltop | grep -qx 2"
 check "python3-cryptography 함께 설치됨 (Recommends)" "rpm -q python3-cryptography"

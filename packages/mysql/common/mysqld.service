@@ -1,5 +1,6 @@
 # mysqld.service : MySQL 서버 (mysql 패키지 소유)
 #   설정 파일 : /etc/mysql/my.cnf
+#   메모리 할당기: jemalloc (LD_PRELOAD, 아래 Environment). 빼려면 systemctl edit mysqld 에서 Environment=LD_PRELOAD=
 #
 # 최초 기동 시 자동 초기화:
 #   my.cnf 의 datadir 이 비어 있으면 기동 전에 mysqld --initialize 를 실행한다.
@@ -22,6 +23,8 @@ ConditionPathExists=/etc/mysql/my.cnf
 Type=simple
 User=mysql
 Group=mysql
+# 메모리 할당기 jemalloc (OS jemalloc 패키지, spec 의 Requires): glibc malloc 보다 단편화·메모리 증가가 적음
+Environment=LD_PRELOAD=/usr/lib64/libjemalloc.so.2
 ExecStartPre=/bin/sh -c 'd=$$(/opt/mysql/bin/my_print_defaults --defaults-file=/etc/mysql/my.cnf mysqld | sed -n "s/^--datadir=//p" | tail -1); [ -n "$$d" ] || { echo "my.cnf 에 datadir 이 없습니다" >&2; exit 1; }; [ -n "$$(ls -A "$$d" 2>/dev/null)" ] || exec /opt/mysql/bin/mysqld --defaults-file=/etc/mysql/my.cnf --initialize'
 ExecStart=/opt/mysql/bin/mysqld --defaults-file=/etc/mysql/my.cnf
 LimitNOFILE=65535

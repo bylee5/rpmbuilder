@@ -1,0 +1,95 @@
+# auto/ : 새 버전 자동 빌드 · S3 배포
+
+매일 03:00(KST), 빌드 서버(`/root/rpm_test`, EL9)에서 `targets.conf`의 저장소마다 다음을 진행합니다.
+
+1. 벤더의 최신 버전과 S3 저장소의 최신 버전을 비교합니다 (`check-updates.sh`).
+2. 새 버전이 있으면 Release 1로 빌드한 뒤, S3에 있는 이전 버전을 설치하고 새 버전으로 업데이트하는 검사를 합니다 (`release.sh` → `test-rpm.sh`).
+3. 검사를 통과하면 RPM에 서명하고 S3(prod)에 올립니다 (`publish-s3.sh`).
+4. 결과를 Slack으로 알립니다.
+
+검사에 실패하면 S3는 바뀌지 않습니다. 옛 버전 RPM은 지우지 않으므로, 문제가 생기면 `dnf downgrade`로 되돌릴 수 있습니다.
+
+```
+s3://dba-repo/
+├── yum/al2023/x86_64/<저장소 ID>/   *.rpm + repodata/ (repomd.xml.asc 포함)
+├── keys/RPM-GPG-KEY-DBA            공개키
+├── repos/<저장소 ID>.repo           클라이언트용 .repo
+└── windows/<저장소 ID>/              Windows 배포물: MSI 또는 zip + SHA256SUMS + LATEST + 설치 스크립트
+```
+
+| 파일 | 역할 |
+|---|---|
+| `targets.conf` | 자동 배포 대상 저장소 ID (git) |
+| `auto.conf.example` | 서버 설정 예시 → `/etc/dba-repo/auto.conf` |
+| `run-daily.sh` | 타이머가 실행: 보류 확인 → git pull → 확인 → (publish) 배포 → 알림 |
+| `check-updates.sh` | 벤더 최신 vs S3 최신 비교 (`lib/versions.sh` 사용) |
+| `release.sh <저장소> <버전>` | 빌드 · 검사 · 배포 하나 |
+| `publish-s3.sh` | 서명 · 업로드 (`key`, `push`, `bootstrap`, `repofile`) |
+| `gpg-init.sh` | 서명 키 생성 (처음 한 번) |
+| `dba-repo-auto.{service,timer}` | systemd 유닛 |
+
+## 서버 준비 (처음 한 번, root)
+
+```bash
+# 1) 도구: docker, rpm-sign, createrepo_c, gnupg2, python3, git, aws CLI v2
+dnf install -y rpm-sign createrepo_c gnupg2 python3 git unzip
+curl -sSLo /tmp/awscliv2.zip https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip \
+  && unzip -q /tmp/awscliv2.zip -d /tmp && /tmp/aws/install
+aws sts get-caller-identity          # EC2 인스턴스 역할 확인
+
+# 2) 코드
+cd /root/rpm_test && git clone https://github.com/bylee5/rpmbuilder.git && cd rpmbuilder
+
+# 3) 설정 (비밀값은 git 에 넣지 않음)
+install -d -m 700 /etc/dba-repo
+install -m 600 auto/auto.conf.example /etc/dba-repo/auto.conf      # 필요한 값 수정
+(umask 077; echo 'https://hooks.slack.com/services/...' > /etc/dba-repo/slack-webhook)
+
+# 4) 서명 키 → 개인키 백업 파일은 서버 밖으로 옮기고 지울 것
+bash auto/gpg-init.sh
+bash auto/publish-s3.sh key
+
+# 5) 첫 업로드: 지금 RPM 을 한 번 수동으로 (저장소마다)
+#    (dist/ 를 이 서버로 옮겼거나 여기서 빌드한 경우)
+bash auto/publish-s3.sh bootstrap mysql84
+
+# 6) 타이머 (처음 며칠은 MODE=notify 로 감지만 확인한 뒤 MODE=publish 로 변경)
+cp auto/dba-repo-auto.service auto/dba-repo-auto.timer /etc/systemd/system/
+systemctl daemon-reload && systemctl enable --now dba-repo-auto.timer
+systemctl start dba-repo-auto        # 바로 한 번 실행
+```
+
+**IAM 역할 권한** (버킷 `dba-repo`):
+- `s3:ListBucket`
+- `s3:GetObject`, `s3:PutObject`: `yum/*`, `keys/*`, `repos/*`, `windows/*`
+- `s3:DeleteObject`: `yum/*/repodata/*` (옛 메타데이터 정리용)
+
+## 운영
+
+| 할 일 | 명령 |
+|---|---|
+| 전체 일시 정지 | `touch /etc/dba-repo/hold` (해제: `rm`) |
+| 한 저장소만 정지 | `touch /etc/dba-repo/hold-mysql84` |
+| 수동 실행 | `systemctl start dba-repo-auto` / 로그 `journalctl -u dba-repo-auto`, `/var/log/dba-repo/<날짜>/` |
+| 확인만 | `bash auto/check-updates.sh [저장소 ID]` |
+| 특정 버전 배포 | `bash auto/release.sh mysql84 8.4.14` |
+| Windows 배포물 올리기 | `bash auto/publish-s3.sh windows <저장소 ID>` (`dist/windows/<저장소 ID>`, 설치 스크립트 포함) |
+| spec·설정 수정 후 재배포 (Release 올림) | 수동: `REL=N bash build-rpm.sh ...` → `publish-s3.sh push <저장소> <rpm>` |
+
+## 클라이언트
+
+```bash
+curl -o /etc/yum.repos.d/mysql84.repo https://dba-repo.s3.<리전>.amazonaws.com/repos/mysql84.repo
+dnf install mysql            # 처음 설치 시 공개키 확인 후 가져옴 (gpgcheck=1)
+```
+
+## 자동으로 하지 않는 것
+
+- **새 메이저** (예: 다음 MySQL LTS)
+  - spec 폴더를 만들고 검사합니다.
+  - `bootstrap`으로 첫 업로드를 합니다.
+  - `targets.conf`에 추가합니다.
+- **같은 버전의 재빌드** (spec·my.cnf 수정): Release 번호를 올리는 것은 사람이 판단합니다.
+- **Windows 배포물** (`dist/windows/`): 수동으로 만들고 `publish-s3.sh windows <저장소 ID>`로 S3 `windows/<저장소 ID>/`에 올립니다.
+  - MSI(datadog-agent7, mongosh2, mongodb-tools100): `fetch-msi.ps1`가 Authenticode 서명 검증을 쓰므로 Windows PC에서 실행합니다.
+  - *top 도구 zip: `windows/build-pytool.sh`는 bash라 이 서버에서도 실행할 수 있지만 아직 일일 자동화에 넣지 않았습니다.

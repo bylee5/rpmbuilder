@@ -1,0 +1,30 @@
+# /etc/dba-repo/auto.conf : 자동 배포 서버 설정 (0600, git 에 넣지 않음)
+#   cp auto/auto.conf.example /etc/dba-repo/auto.conf && chmod 600 /etc/dba-repo/auto.conf
+
+# 실행 방식
+#   notify  : 새 버전 확인 후 Slack 알림만 (처음 며칠은 이것으로 확인)
+#   publish : 빌드 → 검사 → 서명 → S3(prod) 업로드 → 알림
+MODE=notify
+
+# S3 (EC2 인스턴스 역할로 접근: s3:ListBucket, s3:GetObject, s3:PutObject, s3:DeleteObject(repodata 정리용))
+BUCKET=dba-repo
+REGION=ap-northeast-2
+# 클라이언트가 읽는 주소 (.repo 파일의 baseurl, gpgkey). VPC Endpoint 를 쓰면 기본값 그대로
+#BASE_URL=https://dba-repo.s3.ap-northeast-2.amazonaws.com
+TARGET_OS=al2023
+ARCH=x86_64
+
+# 서명 키 이름 (auto/gpg-init.sh 로 생성)
+GPG_NAME="DBA Package Signing"
+
+# Slack Incoming Webhook URL 을 담은 파일 (0600)
+SLACK_WEBHOOK_FILE=/etc/dba-repo/slack-webhook
+
+# 작업 공간: S3 저장소 사본(모든 RPM)과 빌드 파일. MySQL 은 버전당 약 0.6GB 이므로 여유 있게
+STATE_DIR=/var/lib/dba-repo
+LOG_DIR=/var/log/dba-repo
+
+# 실행 전에 git pull (main) 로 최신 spec/스크립트 사용
+GIT_PULL=1
+# 원본 tarball(sources/) 보관 일수 (지나면 삭제)
+SOURCES_KEEP_DAYS=7

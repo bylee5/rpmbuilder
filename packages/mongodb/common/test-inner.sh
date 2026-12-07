@@ -39,10 +39,10 @@ check "mongosh 설치됨" "command -v mongosh"
 
 # ---------- 6) 이전 버전 설치 ----------
 log "6) 특정 버전 설치: mongodb-$OLD_VER"
-run "yum install -y --best mongodb-$OLD_VER"
+run "yum install -y --best 'mongodb-$OLD_VER-${OLD_REL:-$REL}.*'"
 run "yum list installed mongodb 2>/dev/null | grep -E '^mongodb\.' | sed 's/^/    /'"
 check "설치 버전 $OLD_VER"                 "rpm -q --qf '%{VERSION}' mongodb | grep -qx '$OLD_VER'"
-check "설치 Release $REL"                  "rpm -q --qf '%{RELEASE}' mongodb | grep -q '^$REL\.'"
+check "설치 Release ${OLD_REL:-$REL}"                  "rpm -q --qf '%{RELEASE}' mongodb | grep -q '^${OLD_REL:-$REL}\.'"
 check "설치 저장소 @$REPO_ID"              "yum list installed mongodb 2>/dev/null | grep -q '@$REPO_ID'"
 check "Epoch 2"                            "rpm -q --qf '%{EPOCH}' mongodb | grep -qx 2"
 check "/opt/mongodb/bin/mongod"            "[ -x /opt/mongodb/bin/mongod ]"

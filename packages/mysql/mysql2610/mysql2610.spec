@@ -70,11 +70,13 @@ Source2:        my.cnf
 ExclusiveArch:  x86_64 aarch64
 
 Requires(pre):  shadow-utils
+# mysqld.service 가 LD_PRELOAD 로 적재하는 메모리 할당기 (/usr/lib64/libjemalloc.so.2)
+Requires:       jemalloc
 
 %description
 Oracle MySQL %{mysql_ver}, repackaged from the generic Linux tarball
 (%{tarname}). Installed under %{prefix_dir}.
-Configuration: /etc/mysql/my.cnf, service: mysqld.service
+Configuration: /etc/mysql/my.cnf, service: mysqld.service (jemalloc allocator)
 
 %prep
 %setup -q -n %{tarname}

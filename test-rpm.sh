@@ -44,10 +44,17 @@
 #   TEST_IMAGE=<이미지>         검사용 OS 이미지 (기본: al2023 → amazonlinux:2023, el9 → rockylinux/rockylinux:9)
 #   BUILD_MODE=container        build-rpm.sh 빌드 방식 (기본: container)
 #   REL=1                       빌드·검사할 Release 번호 (spec/설정을 고쳤으면 올림)
+#   OLD_REL=<REL>               이전 버전의 Release 번호 (기본: REL. 저장소에 있는 기존 RPM 으로 검사할 때)
 #   SKIP_BUILD=1                빌드 단계 생략
 #   KEEP=1                      검사 후 컨테이너 유지
 #   MISS_LIMIT=3                버전 자동 확인 시 연속으로 없는 버전이 이만큼이면 확인 종료
 #   OUT_DIR=<경로>              저장소 디렉터리 (기본: dist/<os>/<저장소 ID>, 상대 경로 가능)
+#   NO_LOG=1                    진행 기록(_build/logs/) 남기지 않음
+#
+# 진행 기록: 실행하면서 아래 파일에 남긴다 (실행 중에 열어 보면 어디까지 왔는지 확인 가능)
+#   _build/logs/latest.progress          가장 최근 실행의 단계·실패 항목·결과 (시각 포함)
+#   _build/logs/<저장소 ID>.progress     저장소별 마지막 실행의 같은 내용
+#   _build/logs/<저장소 ID>-<시각>.log   화면 출력 전체
 #
 # 참고: 컨테이너에는 systemd 가 없으므로 서버는 설치된 서비스 유닛의
 #       ExecStartPre/ExecStart/User 값을 읽어 같은 명령으로 직접 실행한다.
@@ -81,6 +88,7 @@ REPO_ID="${REPO_ID:-$(basename "$PKG_DIR")}"
 SPEC="$PKG_DIR/$(basename "$PKG_DIR").spec"
 COMMON_DIR="$PKG_DIR/../common"
 REL="${REL:-1}"
+OLD_REL="${OLD_REL:-$REL}"
 ARCH="$(uname -m)"
 BASE_DIR="$(pwd)"
 OUT_DIR="${OUT_DIR:-dist/$TARGET_OS/$REPO_ID}"
@@ -114,45 +122,42 @@ docker info >/dev/null 2>&1 || die "docker 를 사용할 수 없습니다. 'syst
 [ -n "${PKG:-}" ] && [ -n "${VER_MACRO:-}" ] && [ -n "${VER_PREFIX:-}" ] \
   || die "$TEST_ENV 에 PKG, VER_MACRO, VER_PREFIX 가 필요합니다."
 
+# ---------- 진행 기록 (실행 중에 파일을 열어 보면 어디까지 왔는지 알 수 있음) ----------
+#   _build/logs/<저장소 ID>-<시각>.log   화면 출력 전체
+#   _build/logs/<저장소 ID>.progress     단계(==>)·버전·실패 항목·단위 테스트·최종 결과만 (시각 포함)
+#   _build/logs/latest.progress          가장 최근 실행의 진행 파일 (같은 내용)
+#   NO_LOG=1 이면 남기지 않음
+if [ "${NO_LOG:-0}" != "1" ]; then
+  LOG_DIR="$BASE_DIR/_build/logs"
+  mkdir -p "$LOG_DIR"
+  FULL_LOG="$LOG_DIR/$REPO_ID-$(date +%Y%m%d-%H%M%S).log"
+  PROGRESS="$LOG_DIR/$REPO_ID.progress"
+  LATEST="$LOG_DIR/latest.progress"
+  # 기록 시각은 한국 시간 (dev.ps1 컨테이너는 UTC 이므로). 다른 시간대: LOG_TZ=UTC
+  export TZ="${LOG_TZ:-Asia/Seoul}"
+  FULL_LOG="$LOG_DIR/$REPO_ID-$(date +%Y%m%d-%H%M%S).log"
+  printf '# %s 시작: %s (전체 로그: _build/logs/%s)\n' "$(date '+%F %T')" "$REPO_ID" "$(basename "$FULL_LOG")" \
+    | tee "$LATEST" > "$PROGRESS"
+  progress_filter() {
+    sed -u 's/\x1b\[[0-9;]*m//g' \
+      | grep --line-buffered -E '^==> |^    버전  |\[FAIL\]|\[실패\]|\[오류\]|[0-9]+ passed, [0-9]+ failed|검사 성공|모든 검사 통과' \
+      | while IFS= read -r l; do printf '%s %s\n' "$(date +%T)" "$l" | tee -a "$LATEST" >> "$PROGRESS"; done
+  }
+  exec > >(tee -a "$FULL_LOG" >(progress_filter)) 2>&1
+  # 끝날 때 기록이 다 써지도록 출력을 닫고 잠시 기다림
+  trap 'exec >&- 2>&-; sleep 1' EXIT
+fi
+
 # ---------- 버전 미지정 시: 다운로드 가능한 최신 버전 2개 자동 선택 ----------
-# <VER_PREFIX>.0 부터 차례로 tarball 주소를 확인한다. 회수된 릴리스처럼 중간이 비어
-# 있을 수 있어, 연속 MISS_LIMIT 개가 없을 때 확인을 멈춘다.
-# test-env.sh 에 list_versions() 가 있으면 그 목록(낮은 → 높은 순)을 쓰고,
-# 그중 tarball 을 실제로 받을 수 있는 최신 2개를 고른다.
+# 버전 확인 방법은 lib/versions.sh 참고 (list_versions() 또는 <VER_PREFIX>.0 부터 차례로 확인)
+# shellcheck source=lib/versions.sh
+. "$SCRIPT_DIR/lib/versions.sh"
 detect_versions() {
-  local n=0 miss=0 found=() v
-  command -v curl >/dev/null 2>&1 || die "버전 자동 확인에 curl 이 필요합니다. (또는 버전을 직접 지정)"
-  if declare -F list_versions >/dev/null; then
-    echo "    $VER_PREFIX.x 버전 목록 확인 중 (test-env.sh 의 list_versions) ..." >&2
-    while read -r v; do
-      [ -n "$v" ] || continue
-      if curl -sfIL --max-time 60 -o /dev/null "$(version_url "$v")"; then
-        found=("$v" ${found[@]+"${found[@]}"})
-        [ "${#found[@]}" -ge 2 ] && break
-      fi
-    done < <(list_versions | sort -rV)
-    [ "${#found[@]}" -ge "${MIN_VERSIONS:-2}" ] || die "다운로드 가능한 $VER_PREFIX.x 버전이 ${MIN_VERSIONS:-2}개 미만입니다: ${found[*]:-없음}"
-    echo "    선택: ${found[*]}" >&2
-    echo "${found[0]} ${found[1]:-${found[0]}}"
-    return
-  fi
-  echo "    $VER_PREFIX.x 다운로드 가능 버전 확인 중 ($(version_url "$VER_PREFIX.0" | cut -d/ -f3)) ..." >&2
-  while [ "$miss" -lt "${MISS_LIMIT:-3}" ]; do
-    if curl -sfIL --max-time 60 -o /dev/null "$(version_url "$VER_PREFIX.$n")"; then
-      found+=("$VER_PREFIX.$n"); miss=0
-      # 긴급 수정 릴리스 (예: MySQL 8.4.13.1) 도 확인
-      local h=1
-      while curl -sfIL --max-time 60 -o /dev/null "$(version_url "$VER_PREFIX.$n.$h")"; do
-        found+=("$VER_PREFIX.$n.$h"); h=$((h+1))
-      done
-    else
-      miss=$((miss+1))
-    fi
-    n=$((n+1))
-  done
+  local found=()
+  mapfile -t found < <(available_versions 2)
   [ "${#found[@]}" -ge "${MIN_VERSIONS:-2}" ] || die "다운로드 가능한 $VER_PREFIX.x 버전이 ${MIN_VERSIONS:-2}개 미만입니다: ${found[*]:-없음}"
-  echo "    발견: ${found[*]}" >&2
-  [ "${#found[@]}" -ge 2 ] && echo "${found[${#found[@]}-2]} ${found[${#found[@]}-1]}" || echo "${found[0]} ${found[0]}"
+  echo "    선택: ${found[*]}" >&2
+  echo "${found[0]} ${found[1]:-${found[0]}}"
 }
 if [ -z "$OLD_VER" ] || [ -z "$NEW_VER" ]; then
   log "검사 버전 자동 선택 (최신 2개)"
@@ -162,7 +167,7 @@ fi
 
 log "검사 설정"
 echo "    패키지      : $PKG  ($SPEC)"
-echo "    버전        : $OLD_VER-$REL → $NEW_VER-$REL"
+echo "    버전        : $OLD_VER-$OLD_REL → $NEW_VER-$REL"
 echo "    저장소      : $OUT_DIR  (저장소 ID: $REPO_ID)"
 echo "    검사 이미지 : $TEST_IMAGE"
 
@@ -170,15 +175,16 @@ echo "    검사 이미지 : $TEST_IMAGE"
 if [ "${SKIP_BUILD:-0}" = "1" ]; then
   log "1) 빌드 생략 (SKIP_BUILD=1)"
 else
-  for ver in "$OLD_VER" "$NEW_VER"; do
-    if ls "$OUT_DIR/$PKG-$ver-$REL".*.rpm >/dev/null 2>&1; then
-      log "1) 빌드: $PKG $ver-$REL → 저장소에 이미 있어 건너뜀"
-      ls -1 "$OUT_DIR/$PKG-$ver-$REL".*.rpm | sed 's/^/    /'
+  for vr in "$OLD_VER $OLD_REL" "$NEW_VER $REL"; do
+    read -r ver rel <<<"$vr"
+    if ls "$OUT_DIR/$PKG-$ver-$rel".*.rpm >/dev/null 2>&1; then
+      log "1) 빌드: $PKG $ver-$rel → 저장소에 이미 있어 건너뜀"
+      ls -1 "$OUT_DIR/$PKG-$ver-$rel".*.rpm | sed 's/^/    /'
     else
-      log "1) 빌드: $PKG $ver-$REL"
-      echo "    \$ sh build-rpm.sh $SPEC $TARGET_OS --define \"$VER_MACRO $ver\" --define \"rel $REL\""
+      log "1) 빌드: $PKG $ver-$rel"
+      echo "    \$ sh build-rpm.sh $SPEC $TARGET_OS --define \"$VER_MACRO $ver\" --define \"rel $rel\""
       BUILD_MODE="${BUILD_MODE:-container}" OUT_DIR="$OUT_DIR" bash "$SCRIPT_DIR/build-rpm.sh" \
-        "$SPEC" "$TARGET_OS" --define "$VER_MACRO $ver" --define "rel $REL"
+        "$SPEC" "$TARGET_OS" --define "$VER_MACRO $ver" --define "rel $rel"
     fi
   done
 fi
@@ -338,7 +344,7 @@ set +e
 docker run ${RM_OPT[@]+"${RM_OPT[@]}"} --name "$CONTAINER_NAME" \
   -v "$OUT_DIR":/repo:z \
   -v "$WORK_DIR/inner-test.sh":/work/inner-test.sh:ro,z \
-  -e OLD_VER="$OLD_VER" -e NEW_VER="$NEW_VER" -e REPO_ID="$REPO_ID" -e REL="$REL" \
+  -e OLD_VER="$OLD_VER" -e NEW_VER="$NEW_VER" -e REPO_ID="$REPO_ID" -e REL="$REL" -e OLD_REL="$OLD_REL" \
   -e PKG="$PKG" -e REPO_NAME="${REPO_NAME:-$REPO_ID}" -e TARGET_OS="$TARGET_OS" \
   ${PROXY_ENV[@]+"${PROXY_ENV[@]}"} \
   ${TEST_RUN_ARGS[@]+"${TEST_RUN_ARGS[@]}"} \

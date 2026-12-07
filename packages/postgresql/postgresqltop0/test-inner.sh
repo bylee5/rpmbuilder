@@ -26,10 +26,10 @@ id tester >/dev/null 2>&1 || useradd -m tester
 
 # ---------- 6) 이전 버전 설치 ----------
 log "6) 특정 버전 설치: postgresqltop-$OLD_VER"
-run "yum install -y --best postgresqltop-$OLD_VER"
+run "yum install -y --best 'postgresqltop-$OLD_VER-${OLD_REL:-$REL}.*'"
 run "yum list installed postgresqltop 2>/dev/null | grep -E '^postgresqltop\.' | sed 's/^/    /'"
 check "설치 버전 $OLD_VER"                 "rpm -q --qf '%{VERSION}' postgresqltop | grep -qx '$OLD_VER'"
-check "설치 Release $REL"                  "rpm -q --qf '%{RELEASE}' postgresqltop | grep -q '^$REL\.'"
+check "설치 Release ${OLD_REL:-$REL}"                  "rpm -q --qf '%{RELEASE}' postgresqltop | grep -q '^${OLD_REL:-$REL}\.'"
 check "설치 저장소 @$REPO_ID"              "yum list installed postgresqltop 2>/dev/null | grep -q '@$REPO_ID'"
 check "Epoch 2"                            "rpm -q --qf '%{EPOCH}' postgresqltop | grep -qx 2"
 check "OS 의 libpq 를 요구하지 않음"       "! rpm -q --requires postgresqltop | grep -qi 'libpq'"

@@ -1,0 +1,14 @@
+# /etc/systemd/system/dba-repo-auto.timer
+#   매일 03:00 (한국 시간). 서버가 꺼져 있어 놓치면 켜진 뒤 바로 실행 (Persistent)
+#   적용: systemctl daemon-reload && systemctl enable --now dba-repo-auto.timer
+#   확인: systemctl list-timers dba-repo-auto.timer
+[Unit]
+Description=Daily DBA package repository update
+
+[Timer]
+OnCalendar=*-*-* 03:00:00 Asia/Seoul
+RandomizedDelaySec=10min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

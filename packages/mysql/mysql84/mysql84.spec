@@ -42,10 +42,11 @@
 # 감사 로그 플러그인 server_audit (https://github.com/bylee5/mysql-server-audit)
 #   MySQL 플러그인은 서버와 같은 버전의 소스로 빌드해야 하므로, 같은 버전의 MySQL 소스
 #   tarball 에 플러그인 소스를 넣고 플러그인만 컴파일해서 /opt/mysql/lib/plugin 에 넣는다.
-#   my.cnf 에 server_audit.cnf 내용을 덧붙여 기본으로 켠다.
+#   my.cnf 에 server_audit.cnf(../common) 내용을 덧붙여 적재한다 (기록은 기본 OFF).
+#   MySQL LTS(8.4, 9.7) spec 에 같은 내용이 있으므로 함께 고칠 것.
 #   빼고 빌드: --without server_audit  /  플러그인 버전: --define "audit_ver X.Y.Z"
 %bcond_without server_audit
-%{!?audit_ver:%global audit_ver 0.2.0}
+%{!?audit_ver:%global audit_ver 0.4.1}
 
 # --- 미리 빌드된 바이너리 처리 ---
 # debuginfo 패키지 생성 안 함
@@ -87,14 +88,16 @@ Provides:       mysql-server-audit = %{audit_ver}
 ExclusiveArch:  x86_64 aarch64
 
 Requires(pre):  shadow-utils
+# mysqld.service 가 LD_PRELOAD 로 적재하는 메모리 할당기 (/usr/lib64/libjemalloc.so.2)
+Requires:       jemalloc
 
 %description
 Oracle MySQL %{mysql_ver}, repackaged from the generic Linux tarball
 (%{tarname}). Installed under %{prefix_dir}.
-Configuration: /etc/mysql/my.cnf, service: mysqld.service
+Configuration: /etc/mysql/my.cnf, service: mysqld.service (jemalloc allocator)
 %if %{with server_audit}
 Includes the server_audit audit log plugin %{audit_ver}
-(%{prefix_dir}/lib/plugin/server_audit.so), enabled in my.cnf.
+(%{prefix_dir}/lib/plugin/server_audit.so), loaded via my.cnf (logging off by default).
 %endif
 
 %prep
@@ -125,6 +128,8 @@ cmake %{_builddir}/mysql-%{mysql_ver} \
   -DWITH_NDB=OFF \
   -DWITH_NDBCLUSTER=OFF \
   -DWITH_EXAMPLE_STORAGE_ENGINE=OFF \
+  -DWITH_CURL=none \
+  -DWITH_AUTHENTICATION_WEBAUTHN=OFF \
   > cmake.log 2>&1 || { tail -50 cmake.log; exit 1; }
 make %{?_smp_mflags} GenError server_audit
 %endif
@@ -133,7 +138,11 @@ make %{?_smp_mflags} GenError server_audit
 %if %{with server_audit}
 # 플러그인 단위 테스트 (서버 의존성 없는 포맷/버퍼/로테이션 부분)
 cd %{_builddir}
-g++ -std=c++17 -O1 -g -Wall -pthread \
+# 서버 버전에만 있는 SQL 명령(9.x 의 LIBRARY, MASKING POLICY): 플러그인 CMakeLists.txt 와 같은 판단
+defs=""
+grep -q SQLCOM_CREATE_LIBRARY        mysql-%{mysql_ver}/include/my_sqlcommand.h && defs="$defs -DSERVER_AUDIT_HAVE_SQLCOM_LIBRARY"
+grep -q SQLCOM_CREATE_MASKING_POLICY mysql-%{mysql_ver}/include/my_sqlcommand.h && defs="$defs -DSERVER_AUDIT_HAVE_SQLCOM_MASKING_POLICY"
+g++ -std=c++17 -O1 -g -Wall -pthread $defs \
   -Imysql-%{mysql_ver}/plugin/server_audit -Imysql-%{mysql_ver}/include \
   mysql-server-audit-%{audit_ver}/tests/unit/test_main.cc \
   mysql-%{mysql_ver}/plugin/server_audit/audit_format.cc \

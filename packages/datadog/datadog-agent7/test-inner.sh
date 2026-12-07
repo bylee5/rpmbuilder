@@ -35,10 +35,10 @@ mkdir -p /run/systemd/system
 
 # ---------- 6) 이전 버전 설치 ----------
 log "6) 특정 버전 설치: datadog-agent-$OLD_VER"
-run "yum install -y --best datadog-agent-$OLD_VER 2>&1 | grep -vE 'Failed to connect to bus' | tail -12"
+run "yum install -y --best 'datadog-agent-$OLD_VER-${OLD_REL:-$REL}.*' 2>&1 | grep -vE 'Failed to connect to bus' | tail -12"
 run "yum list installed datadog-agent 2>/dev/null | grep -E '^datadog-agent\.' | sed 's/^/    /'"
 check "설치 버전 $OLD_VER"                 "rpm -q --qf '%{VERSION}' datadog-agent | grep -qx '$OLD_VER'"
-check "설치 Release $REL"                  "rpm -q --qf '%{RELEASE}' datadog-agent | grep -q '^$REL\.'"
+check "설치 Release ${OLD_REL:-$REL}"                  "rpm -q --qf '%{RELEASE}' datadog-agent | grep -q '^${OLD_REL:-$REL}\.'"
 check "설치 저장소 @$REPO_ID"              "yum list installed datadog-agent 2>/dev/null | grep -q '@$REPO_ID'"
 check "Epoch 2 (공식 패키지 Epoch 1 보다 우선)" "rpm -q --qf '%{EPOCH}' datadog-agent | grep -qx 2"
 check "agent 바이너리"                     "[ -x $AGENT ]"

@@ -1,0 +1,15 @@
+# /etc/systemd/system/dba-repo-auto.service
+#   새 버전 확인 → (MODE=publish 이면) 빌드·검사·서명·S3 배포. 타이머(dba-repo-auto.timer)가 매일 실행
+#   수동 실행: systemctl start dba-repo-auto   로그: journalctl -u dba-repo-auto, /var/log/dba-repo/
+[Unit]
+Description=DBA package repository: check new versions, build, test, publish to S3
+Wants=network-online.target
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/root/rpm_test/rpmbuilder/auto/run-daily.sh
+WorkingDirectory=/root/rpm_test/rpmbuilder
+Nice=10
+# MySQL 여러 개를 빌드·검사하면 몇 시간 걸릴 수 있음
+TimeoutStartSec=20h

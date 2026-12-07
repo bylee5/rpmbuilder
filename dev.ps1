@@ -77,7 +77,7 @@ foreach ($v in 'http_proxy', 'https_proxy', 'no_proxy', 'HTTP_PROXY', 'HTTPS_PRO
   if ($val) { $runArgs += @('-e', "$v=$val") }
 }
 # build-rpm.sh / test-rpm.sh 옵션 환경변수 전달 (예: $env:SKIP_BUILD=1; .\dev.ps1 sh test-rpm.sh)
-foreach ($v in 'BUILD_MODE', 'TARGET_OS', 'REL', 'SKIP_BUILD', 'KEEP', 'DIST_TAG', 'OVERWRITE', 'PRUNE_OLD', 'REBUILD_IMAGE', 'BASE_IMAGE', 'TEST_IMAGE', 'MISS_LIMIT', 'OUT_DIR') {
+foreach ($v in 'BUILD_MODE', 'TARGET_OS', 'REL', 'SKIP_BUILD', 'KEEP', 'DIST_TAG', 'OVERWRITE', 'PRUNE_OLD', 'REBUILD_IMAGE', 'BASE_IMAGE', 'TEST_IMAGE', 'MISS_LIMIT', 'OUT_DIR', 'OLD_REL') {
   $val = [Environment]::GetEnvironmentVariable($v)
   if ($val) { $runArgs += @('-e', "$v=$val") }
 }

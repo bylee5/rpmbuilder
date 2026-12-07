@@ -12,6 +12,12 @@
 rpmbuilder/
 ├─ build-rpm.sh            spec 하나 → RPM (대상 OS 컨테이너에서 빌드, 저장소 갱신)
 ├─ test-rpm.sh             빌드 → 저장소 → 설치/기동/업데이트/삭제 검사
+├─ auto/                   매일 새 버전 확인 → 빌드·검사 → 서명 → S3 배포 (auto/README.md)
+├─ lib/versions.sh         벤더에서 받을 수 있는 버전 확인 (test-rpm.sh, auto/ 공용)
+├─ windows/                Windows 서버용 배포물 공용 스크립트
+│  ├─ msi-lib.ps1          공식 MSI 받기·서명 검증·SHA256SUMS/LATEST (fetch-msi.ps1 들이 사용)
+│  ├─ build-pytool.sh      *top 도구 → Windows 휠 묶음 zip (리눅스/dev.ps1 에서 실행)
+│  └─ install-pytool.ps1   Windows 서버에서 zip 설치/업데이트 (venv)
 ├─ dev.ps1                 Windows(Docker Desktop)에서 위 스크립트 실행
 ├─ dev/Dockerfile          dev.ps1 이 쓰는 개발 환경 이미지
 ├─ catalog.yaml            대상 제품 목록과 원본 정보
@@ -20,14 +26,14 @@ rpmbuilder/
 │  │  ├─ common/           같은 제품의 공통 파일 (서비스, 설정, 검사 스크립트)
 │  │  └─ <저장소 ID>/      <저장소 ID>.spec  (+ 이 버전에만 필요한 파일)
 │  ├─ mysql/      common/  mysql84/  mysql97/  mysql2610/  mysqltop0/
-│  ├─ mongodb/    common/  mongodb83/  mongodb90/  mongosh2/  mongodb-tools100/  mongodbtop0/
+│  ├─ mongodb/    common/  mongodb83/  mongodb90/  mongosh2/  mongodb-tools100/  mongodbtop0/  windows/ (mongosh·tools MSI)
 │  ├─ mssql/      mssqltop0/
 │  ├─ postgresql/ postgresql19/  postgresqltop0/
 │  └─ datadog/    datadog-agent7/  windows/ (Windows MSI 미러/설치 스크립트)
 ├─ sources/                내려받은 원본 (자동, 커밋하지 않음)
 ├─ dist/                   결과 = S3 에 올릴 내용
 │  ├─ al2023/<저장소 ID>/  RPM + repodata
-│  └─ windows/<이름>/      MSI + SHA256SUMS + LATEST
+│  └─ windows/<저장소 ID>/ MSI 또는 zip + SHA256SUMS + LATEST (S3 의 windows/<저장소 ID>)
 └─ _build/                 작업 공간 (자동, 지워도 됨)
    └─ testrepo/            배포하지 않을 RPM(출시 후보 등) 검사용 저장소
 ```
@@ -43,8 +49,13 @@ rpmbuilder/
 .\dev.ps1 sh test-rpm.sh mongodb90 9.0.7 9.0.8   # 버전 지정
 $env:SKIP_BUILD='1'; .\dev.ps1 sh test-rpm.sh mysql84   # 빌드 생략, 저장소의 RPM 으로 검사
 .\dev.ps1 sh build-rpm.sh packages/mysql/mysql84/mysql84.spec al2023 --define "mysql_ver 8.4.13.1"
-.\packages\datadog\windows\fetch-msi.ps1         # Windows MSI 최신 2개 받기 + 서명 검증
+.\packages\datadog\windows\fetch-msi.ps1         # Windows MSI 최신 2개 받기 + 서명 검증 (datadog-agent7)
+.\packages\mongodb\windows\fetch-msi.ps1         # mongosh2, mongodb-tools100 MSI
+.\dev.ps1 sh windows/build-pytool.sh mysqltop0    # *top 도구 Windows zip (postgresqltop0, mongodbtop0, mssqltop0)
 ```
+
+검사 진행 상황은 `_build/logs/latest.progress` (단계·실패 항목·결과, 한국 시간)를 열어 보면 된다.
+화면 출력 전체는 `_build/logs/<저장소 ID>-<시각>.log`.
 
 리눅스 빌드 서버에서는 `dev.ps1` 없이 `sh test-rpm.sh ...`, `sh build-rpm.sh ...` 로 실행한다.
 
@@ -56,3 +67,15 @@ $env:SKIP_BUILD='1'; .\dev.ps1 sh test-rpm.sh mysql84   # 빌드 생략, 저장�
   (기존 제품 폴더를 참고)
 - 같은 버전을 다시 빌드할 때는 Release 를 올린다: `REL=2` / `--define "rel 2"`.
   이미 저장소에 있는 버전-릴리스는 build-rpm.sh 가 덮어쓰지 않는다.
+
+## Windows 서버 설치/업데이트
+
+S3 의 `windows/<저장소 ID>/` 에서 받아 SHA256(와 MSI 는 벤더 코드 서명)을 확인한 뒤 설치한다. 업데이트는 같은 명령을 다시 실행.
+
+| 저장소 | 형태 | 설치 스크립트 |
+|---|---|---|
+| datadog-agent7 | 공식 MSI | `packages/datadog/windows/install-datadog-agent.ps1 -RepoUrl <주소>` (최초 설치는 API 키 필요) |
+| mongosh2, mongodb-tools100 | 공식 MSI | `packages/mongodb/windows/install-mongodb-msi.ps1 -Repo <저장소 ID> -RepoUrl <주소>` |
+| mysqltop0, postgresqltop0, mongodbtop0, mssqltop0 | 휠 zip | `windows/install-pytool.ps1 -RepoUrl <주소>` (서버에 Python 3.9 이상 필요) |
+
+`<주소>` = `https://<버킷>.s3.<리전>.amazonaws.com/windows/<저장소 ID>` (로컬/공유 폴더도 가능)

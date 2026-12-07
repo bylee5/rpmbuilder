@@ -20,7 +20,8 @@
 #     go-bin  : 단일 정적 바이너리 → 단순 패키징
 #     perl    : 스크립트 묶음 → 런타임 의존성(OS perl 모듈) 선언 필요
 #     python  : pip 배포 → /opt/<이름> 에 venv 통째로 패키징
-#     msi     : Windows 공식 MSI 를 서명 검증 후 그대로 배포 (windows/<폴더>/fetch-msi.ps1)
+#     msi     : Windows 공식 MSI 를 서명 검증 후 그대로 배포 (packages/<제품>/windows/fetch-msi.ps1, 공용 함수 windows/msi-lib.ps1)
+#     winzip  : Windows 용 Python 도구 묶음(휠 zip) → 서버 Python 으로 venv 설치 (windows/build-pytool.sh, install-pytool.ps1)
 #
 # 주의: 파일명 규칙과 제공 여부는 벤더가 바꿀 수 있으므로 새 버전마다 다운로드 페이지에서 확인할 것.
 
@@ -28,7 +29,7 @@ mysql:
   - { package: mysql,                repo: mysql84,    status: done, source_type: tarball, vendor: Oracle,  page: https://dev.mysql.com/downloads/mysql/,
       verify: "MD5(다운로드 페이지) + GPG(.asc)", notes: "8.4 LTS. 전체(non-minimal) glibc2.28 tarball, 디버그 바이너리 제외, lib/private 번들 라이브러리는 Requires 제외. X.Y.Z.1 긴급 수정 릴리스 있음(8.4.13.1). 감사 플러그인 server_audit(bylee5/mysql-server-audit) 포함: 같은 버전 MySQL 소스로 플러그인만 컴파일, my.cnf 에 기본 비활성화(logging OFF)로 적재" }
   - { package: mysql,                repo: mysql97,    status: done, source_type: tarball, vendor: Oracle,  page: https://dev.mysql.com/downloads/mysql/,
-      verify: "MD5 + GPG", notes: "9.7 LTS. mysql84 와 같은 구성 (9.7.4.1 같은 긴급 수정 릴리스 있음)" }
+      verify: "MD5 + GPG", notes: "9.7 LTS. mysql84 와 같은 구성 (9.7.4.1 같은 긴급 수정 릴리스 있음). 감사 플러그인 server_audit 포함 (mysql84 와 같은 방식)" }
   - { package: mysql,                repo: mysql2610,  status: done, source_type: tarball, vendor: Oracle,  page: https://dev.mysql.com/downloads/mysql/,
       verify: "MD5 + GPG", notes: "9.7 이후 연.월 버전 체계(26.7, 26.10). 26.0 은 없음" }
   - { package: mysql-shell,          repo: mysqlsh84,  status: todo, source_type: tarball, vendor: Oracle,  page: https://dev.mysql.com/downloads/shell/,
@@ -39,6 +40,8 @@ mysql:
       verify: "릴리스 체크섬", notes: "" }
   - { package: mysqltop,             repo: mysqltop0,  status: done, source_type: source, vendor: bylee5, page: https://github.com/bylee5/mysqltop/releases,
       verify: "휠 sha256(spec 고정)", notes: "MySQL/MariaDB Python TUI 모니터. 시스템 python3(3.9), PyMySQL 1.2.4 휠 동봉, Recommends python3-cryptography(TLS 없이 caching_sha2 접속 시). 설정 /etc/mysqltop/mysqltop.ini (~/.mysqltop.ini 우선)" }
+  - { package: mysqltop,             repo: windows/mysqltop0, status: done, source_type: winzip, vendor: bylee5, page: https://github.com/bylee5/mysqltop/releases,
+      verify: "SHA256SUMS", notes: "Windows 용 zip: 도구 + 의존성 win_amd64 휠(Python 3.9~3.14, uv 로 Windows 기준 의존성 확정). 서버 Python 으로 venv 설치 (windows/build-pytool.sh → windows/install-pytool.ps1)" }
 
 percona:
   - { package: percona-server,       repo: ps84,       status: todo, source_type: tarball, vendor: Percona, page: https://www.percona.com/downloads,
@@ -61,10 +64,16 @@ mongodb:
       verify: "sha256(.sha256 파일)", notes: "mongodb83 과 같은 구성. 업그레이드 테스트에서 FCV 확인" }
   - { package: mongosh,              repo: mongosh2,   status: done, source_type: tarball, vendor: MongoDB, page: https://www.mongodb.com/try/download/shell,
       verify: "sha256", notes: "linux-x64-openssl3 공용 tarball (OS 구분 없음)" }
+  - { package: mongosh,              repo: windows/mongosh2, status: done, source_type: msi, vendor: MongoDB, page: https://github.com/mongodb-js/mongosh/releases,
+      verify: "Authenticode 서명 + MSI 제품 정보", notes: "Windows 용. MSI 이름만 정리(mongosh-<버전>-x86_64.msi). 설치 시 ALLUSERS=1 (기본은 사용자별). packages/mongodb/windows/fetch-msi.ps1, install-mongodb-msi.ps1" }
   - { package: mongodb-tools,        repo: mongodb-tools100, status: done, source_type: tarball, vendor: MongoDB, page: https://www.mongodb.com/try/download/database-tools,
       verify: "sha256", notes: "mongodump/mongorestore 등, OS별 tarball(amazon2023 / rhel93). 버전 중간 자리가 바뀌므로 GitHub 태그로 버전 목록 조회" }
+  - { package: mongodb-tools,        repo: windows/mongodb-tools100, status: done, source_type: msi, vendor: MongoDB, page: https://github.com/mongodb/mongo-tools/tags,
+      verify: "Authenticode 서명 + MSI 제품 정보", notes: "Windows 용. MSI 이름만 정리(mongodb-tools-<버전>-x86_64.msi). MSI 가 PATH 를 넣지 않아 설치 스크립트가 C:\\Program Files\\MongoDB\\Tools\\100\\bin 추가" }
   - { package: mongodbtop,           repo: mongodbtop0, status: done, source_type: source, vendor: bylee5, page: https://github.com/bylee5/mongodbtop/releases,
       verify: "휠 sha256(spec 고정)", notes: "Python TUI 모니터. 시스템 python3(3.9) 사용, pymongo 4.18.3·dnspython 2.7.0 휠 동봉. 설정 /etc/mongodbtop/mongodbtop.ini (~/.mongodbtop.ini 우선)" }
+  - { package: mongodbtop,           repo: windows/mongodbtop0, status: done, source_type: winzip, vendor: bylee5, page: https://github.com/bylee5/mongodbtop/releases,
+      verify: "SHA256SUMS", notes: "Windows 용 zip: 도구 + 의존성 win_amd64 휠(Python 3.9~3.14, uv 로 Windows 기준 의존성 확정). 서버 Python 으로 venv 설치 (windows/build-pytool.sh → windows/install-pytool.ps1)" }
   - { package: mongodb-exporter,     repo: mongodb-exporter, status: todo, source_type: go-bin, vendor: Percona, page: https://github.com/percona/mongodb_exporter/releases,
       verify: "릴리스 체크섬", notes: "" }
 
@@ -85,12 +94,16 @@ postgresql:
       verify: "태그 + sha256 기록", notes: "" }
   - { package: postgresqltop,        repo: postgresqltop0, status: done, source_type: source, vendor: bylee5, page: https://github.com/bylee5/postgresqltop/releases,
       verify: "휠 sha256(spec 고정)", notes: "Python TUI 모니터. 시스템 python3(3.9), psycopg 3.2.13(binary, libpq 포함)·typing_extensions 4.16.0 휠 동봉 → OS libpq 불필요. 설정 /etc/postgresqltop/postgresqltop.ini (~/.postgresqltop.ini 우선)" }
+  - { package: postgresqltop,        repo: windows/postgresqltop0, status: done, source_type: winzip, vendor: bylee5, page: https://github.com/bylee5/postgresqltop/releases,
+      verify: "SHA256SUMS", notes: "Windows 용 zip: 도구 + 의존성 win_amd64 휠(Python 3.9~3.14, uv 로 Windows 기준 의존성 확정). 서버 Python 으로 venv 설치 (windows/build-pytool.sh → windows/install-pytool.ps1)" }
   - { package: postgres-exporter,    repo: postgres-exporter, status: todo, source_type: go-bin, vendor: prometheus-community, page: https://github.com/prometheus-community/postgres_exporter/releases,
       verify: "릴리스 체크섬", notes: "" }
 
 mssql:
   - { package: mssqltop,             repo: mssqltop0, status: done, source_type: source, vendor: bylee5, page: https://github.com/bylee5/mssqltop/releases,
       verify: "휠 sha256(spec 고정)", notes: "SQL Server Python TUI 모니터. 시스템 python3(3.9), pyodbc 5.3.0 휠 동봉, Requires unixODBC, Recommends msodbcsql18(Microsoft 저장소, 서버에서 별도 설치). 설정 /etc/mssqltop/mssqltop.ini" }
+  - { package: mssqltop,             repo: windows/mssqltop0, status: done, source_type: winzip, vendor: bylee5, page: https://github.com/bylee5/mssqltop/releases,
+      verify: "SHA256SUMS", notes: "Windows 용 zip: 도구 + 의존성 win_amd64 휠(Python 3.9~3.14, uv 로 Windows 기준 의존성 확정). 서버 Python 으로 venv 설치 (windows/build-pytool.sh → windows/install-pytool.ps1). 서버에 Microsoft ODBC Driver for SQL Server 필요" }
 
 monitoring:
   - { package: datadog-agent,        repo: datadog-agent7, status: done, source_type: rpm, vendor: Datadog, page: https://yum.datadoghq.com/stable/7/x86_64/,

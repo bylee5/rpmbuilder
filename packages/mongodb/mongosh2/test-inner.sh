@@ -4,10 +4,10 @@
 
 # ---------- 6) 이전 버전 설치 ----------
 log "6) 특정 버전 설치: mongosh-$OLD_VER"
-run "yum install -y --best mongosh-$OLD_VER"
+run "yum install -y --best 'mongosh-$OLD_VER-${OLD_REL:-$REL}.*'"
 run "yum list installed mongosh 2>/dev/null | grep -E '^mongosh\.' | sed 's/^/    /'"
 check "설치 버전 $OLD_VER"                 "rpm -q --qf '%{VERSION}' mongosh | grep -qx '$OLD_VER'"
-check "설치 Release $REL"                  "rpm -q --qf '%{RELEASE}' mongosh | grep -q '^$REL\.'"
+check "설치 Release ${OLD_REL:-$REL}"                  "rpm -q --qf '%{RELEASE}' mongosh | grep -q '^${OLD_REL:-$REL}\.'"
 check "설치 저장소 @$REPO_ID"              "yum list installed mongosh 2>/dev/null | grep -q '@$REPO_ID'"
 check "Epoch 2"                            "rpm -q --qf '%{EPOCH}' mongosh | grep -qx 2"
 check "/opt/mongosh/bin/mongosh"           "[ -x /opt/mongosh/bin/mongosh ]"

@@ -12,10 +12,10 @@ stop_pg()  { run "runuser -u postgres -- /opt/postgresql/bin/pg_ctl -D $DATA sto
 
 # ---------- 6) 이전 버전 설치 ----------
 log "6) 특정 버전 설치: postgresql-$OLD_VER"
-run "yum install -y --best postgresql-$OLD_VER"
+run "yum install -y --best 'postgresql-$OLD_VER-${OLD_REL:-$REL}.*'"
 run "yum list installed postgresql 2>/dev/null | grep -E '^postgresql\.' | sed 's/^/    /'"
 check "설치 버전 $OLD_VER"                 "rpm -q --qf '%{VERSION}' postgresql | grep -qx '$OLD_VER'"
-check "설치 Release $REL"                  "rpm -q --qf '%{RELEASE}' postgresql | grep -q '^$REL\.'"
+check "설치 Release ${OLD_REL:-$REL}"                  "rpm -q --qf '%{RELEASE}' postgresql | grep -q '^${OLD_REL:-$REL}\.'"
 check "설치 저장소 @$REPO_ID"              "yum list installed postgresql 2>/dev/null | grep -q '@$REPO_ID'"
 check "Epoch 2"                            "rpm -q --qf '%{EPOCH}' postgresql | grep -qx 2"
 check "postgres --version = $OLD_VER"      "/opt/postgresql/bin/postgres --version | grep -q ') $OLD_VER\$'"

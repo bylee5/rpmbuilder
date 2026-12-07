@@ -1,0 +1,78 @@
+# auto/lib.sh : 자동 배포 스크립트 공통 함수 (source 해서 사용)
+
+AUTO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT_DIR="$(cd "$AUTO_DIR/.." && pwd)"
+
+# ---------- 설정 ----------
+# 서버 설정 파일 (git 에 없음). 예시는 auto/auto.conf.example
+AUTO_CONF="${AUTO_CONF:-/etc/dba-repo/auto.conf}"
+[ -f "$AUTO_CONF" ] && . "$AUTO_CONF"
+BUCKET="${BUCKET:-dba-repo}"
+REGION="${REGION:-ap-northeast-2}"
+TARGET_OS="${TARGET_OS:-al2023}"
+ARCH="${ARCH:-x86_64}"
+BASE_URL="${BASE_URL:-https://$BUCKET.s3.$REGION.amazonaws.com}"
+STATE_DIR="${STATE_DIR:-/var/lib/dba-repo}"          # S3 저장소 사본, 작업 공간
+LOG_DIR="${LOG_DIR:-/var/log/dba-repo}"
+GPG_NAME="${GPG_NAME:-DBA Package Signing}"         # 서명 키 (gpg 의 이름 또는 키 ID)
+GPG_KEY_FILE_NAME="${GPG_KEY_FILE_NAME:-RPM-GPG-KEY-DBA}"
+SLACK_WEBHOOK_FILE="${SLACK_WEBHOOK_FILE:-/etc/dba-repo/slack-webhook}"
+TARGETS_FILE="${TARGETS_FILE:-$AUTO_DIR/targets.conf}"
+HOLD_FILE="${HOLD_FILE:-/etc/dba-repo/hold}"         # 있으면 전체 보류, hold-<저장소 ID> 는 그 저장소만
+MODE="${MODE:-notify}"                               # notify: 확인·알림만 / publish: 빌드·검사·S3 배포까지
+
+S3_YUM="s3://$BUCKET/yum/$TARGET_OS/$ARCH"
+MIRROR_DIR="$STATE_DIR/yum/$TARGET_OS/$ARCH"
+
+# ---------- 출력 ----------
+log()  { printf '[%s] %s\n' "$(date '+%F %T')" "$*" >&2; }
+die()  { log "[오류] $*"; exit 1; }
+
+# ---------- Slack 알림 (웹훅 파일이 없으면 로그만) ----------
+notify() {
+  local text="$1"
+  log "알림: ${text%%$'\n'*}"
+  [ -s "$SLACK_WEBHOOK_FILE" ] || { log "    (Slack 웹훅 파일 없음: $SLACK_WEBHOOK_FILE)"; return 0; }
+  python3 -c 'import json,sys; print(json.dumps({"text": sys.argv[1]}))' "$text" \
+    | curl -sf --max-time 30 -H 'Content-Type: application/json' -d @- "$(cat "$SLACK_WEBHOOK_FILE")" >/dev/null \
+    || log "    Slack 전송 실패"
+}
+
+# ---------- 대상 저장소 목록 ----------
+targets() { sed -e 's/#.*//' -e 's/[[:space:]]//g' "$TARGETS_FILE" | grep -v '^$'; }
+
+held() {  # held <저장소 ID>
+  [ -e "$HOLD_FILE" ] || [ -e "$(dirname "$HOLD_FILE")/hold-$1" ]
+}
+
+# ---------- 패키지 정보 ----------
+pkg_dir() {  # pkg_dir <저장소 ID>
+  local d
+  for d in "$ROOT_DIR"/packages/*/"$1"; do [ -f "$d/$1.spec" ] && { echo "$d"; return; }; done
+  return 1
+}
+
+# 패키지의 test-env.sh 를 읽어 PKG, VER_MACRO, VER_PREFIX, version_url, list_versions 를 정의
+load_pkg_env() {  # load_pkg_env <저장소 ID>
+  PKG_DIR="$(pkg_dir "$1")" || die "패키지 폴더 없음: packages/*/$1"
+  SPEC="$PKG_DIR/$1.spec"
+  local env="$PKG_DIR/test-env.sh"
+  [ -f "$env" ] || env="$PKG_DIR/../common/test-env.sh"
+  unset -f list_versions version_url test_setup test_cleanup 2>/dev/null || true
+  # shellcheck source=/dev/null
+  . "$env"
+}
+
+# ---------- 저장소 안의 버전 ----------
+# 파일 이름 <PKG>-<버전>-<Release>.<태그>.<arch>.rpm 에서 "버전 Release번호" 를 뽑음
+rpm_versions() {  # rpm_versions <PKG>  (stdin: 파일 이름 목록)
+  local pkg="$1"
+  sed -n "s/^$(printf '%s' "$pkg" | sed 's/[.]/\\./g')-\([0-9][0-9.]*\)-\([0-9]\{1,\}\)\..*\.rpm$/\1 \2/p" \
+    | sort -t' ' -k1,1V -k2,2n
+}
+s3_list() {  # s3_list <저장소 ID> : S3 저장소의 RPM 파일 이름
+  aws s3 ls "$S3_YUM/$1/" 2>/dev/null | awk '{print $4}' | grep '\.rpm$' || true
+}
+latest_in_s3() {  # latest_in_s3 <저장소 ID> <PKG> → "버전 Release번호" (없으면 빈 값)
+  s3_list "$1" | rpm_versions "$2" | tail -1
+}
