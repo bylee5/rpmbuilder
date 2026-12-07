@@ -7,6 +7,7 @@
 #   3) check-updates.sh 로 새 버전 확인
 #   4) MODE=notify  → 결과만 Slack 으로
 #      MODE=publish → 새 버전마다 release.sh (빌드·검사·서명·S3 업로드), 결과를 Slack 으로
+#                     같은 버전이라도 함께 빌드하는 구성 요소(감사 플러그인)가 새로 나왔으면 Release+1 로 재빌드·배포
 #   한 저장소가 실패해도 나머지는 계속 진행. 로그: $LOG_DIR/<날짜>/
 # =============================================================================
 set -uo pipefail
@@ -34,12 +35,15 @@ fi
 log "새 버전 확인 (MODE=$MODE)"
 bash "$AUTO_DIR/check-updates.sh" > "$DAY_LOG/check.tsv" 2> "$DAY_LOG/check.log"
 updates=(); lines=()
-while IFS=$'\t' read -r st repo pkg cv cr nv; do
+# updates 항목: "<저장소 ID> <버전> <Release>"  (update = 새 버전 Release 1, rebuild = 같은 버전 Release+1)
+while IFS=$'\t' read -r st repo pkg cv cr nv why; do
   case "$st" in
-    update) if held "$repo"; then lines+=("• $repo: $pkg $cv → *$nv* (보류)")
-            else updates+=("$repo $nv"); lines+=("• $repo: $pkg $cv → *$nv*"); fi ;;
-    empty)  lines+=("• $repo: S3 에 없음 (벤더 최신 $nv) → publish-s3.sh bootstrap 필요") ;;
-    error)  lines+=("• $repo: :warning: $nv") ;;
+    update)  if held "$repo"; then lines+=("• $repo: $pkg $cv → *$nv* (보류)")
+             else updates+=("$repo $nv 1"); lines+=("• $repo: $pkg $cv → *$nv*"); fi ;;
+    rebuild) if held "$repo"; then lines+=("• $repo: $pkg $cv-$cr → *$cv-$nv* 재빌드 ($why) (보류)")
+             else updates+=("$repo $cv $nv"); lines+=("• $repo: $pkg $cv-$cr → *$cv-$nv* 재빌드 ($why)"); fi ;;
+    empty)   lines+=("• $repo: S3 에 없음 (벤더 최신 $nv) → publish-s3.sh bootstrap 필요") ;;
+    error)   lines+=("• $repo: :warning: $nv") ;;
   esac
 done < "$DAY_LOG/check.tsv"
 
@@ -52,15 +56,17 @@ fi
 
 if [ "$MODE" = publish ]; then
   for u in ${updates[@]+"${updates[@]}"}; do
-    read -r repo nv <<<"$u"
-    lf="$DAY_LOG/$repo-$nv.log"
+    read -r repo nv nrel <<<"$u"
+    lf="$DAY_LOG/$repo-$nv-$nrel.log"
     start=$(date +%s)
-    if bash "$AUTO_DIR/release.sh" "$repo" "$nv" >"$lf" 2>&1; then
+    if bash "$AUTO_DIR/release.sh" "$repo" "$nv" "$nrel" >"$lf" 2>&1; then
       result="$(grep -Eo 'PASS [0-9]+ / FAIL [0-9]+' "$lf" | tail -1)"
-      notify ":white_check_mark: [dba-repo] $repo $nv 배포 완료 (검사 ${result:-?}, $(( ($(date +%s)-start)/60 ))분)
+      extra="$(grep -Eo '구성 요소: .*' "$lf" | tail -1)"
+      notify ":white_check_mark: [dba-repo] $repo $nv-$nrel 배포 완료 (검사 ${result:-?}, $(( ($(date +%s)-start)/60 ))분)${extra:+
+$extra}
 dnf 반영: 최대 1시간 (metadata_expire)"
     else
-      notify ":x: [dba-repo] $repo $nv 배포 실패 — S3 는 바뀌지 않음. 로그: $HOST:$lf
+      notify ":x: [dba-repo] $repo $nv-$nrel 배포 실패 — S3 는 바뀌지 않음. 로그: $HOST:$lf
 \`\`\`$(grep -E '\[FAIL\]|\[오류\]|error|Error' "$lf" | tail -15)\`\`\`"
     fi
     docker ps -aq --filter 'name=^rpmtest-' | xargs -r docker rm -f >/dev/null 2>&1 || true

@@ -149,7 +149,13 @@ run "yum list installed mysql 2>/dev/null | grep -E '^mysql\.' | sed 's/^/    /'
 check "설치 버전 $NEW_VER"                 "rpm -q --qf '%{VERSION}' mysql | grep -qx '$NEW_VER'"
 check "패키지가 하나만 설치됨"             "[ \$(rpm -q mysql | wc -l) -eq 1 ]"
 check "mysqld --version = $NEW_BIN"        "/opt/mysql/bin/mysqld --version | grep -q ' $NEW_BIN '"
-check "mysqld 바이너리 교체됨"             "[ \"\$(sha256sum /opt/mysql/bin/mysqld | cut -d' ' -f1)\" != \"\$OLD_SUM\" ]"
+if [ "$OLD_VER" = "$NEW_VER" ]; then
+  # 같은 버전의 새 Release (예: 감사 플러그인만 새로 나와 다시 빌드): 서버 바이너리는 같고 Release 가 바뀜
+  check "Release ${OLD_REL:-$REL} → $REL (같은 버전 재빌드)" "rpm -q --qf '%{RELEASE}' mysql | grep -q '^$REL\.'"
+  run "rpm -q --provides mysql | grep '^mysql-server-audit' | sed 's/^/    /' || true"
+else
+  check "mysqld 바이너리 교체됨"           "[ \"\$(sha256sum /opt/mysql/bin/mysqld | cut -d' ' -f1)\" != \"\$OLD_SUM\" ]"
+fi
 check "수정한 my.cnf 보존됨"               "grep -q 'test-marker' /etc/mysql/my.cnf"
 check "명령어 링크 유지"                   "[ \"\$(readlink -f /usr/local/bin/mysql)\" = /opt/mysql/bin/mysql ]"
 check "mysqld 라이브러리 누락 없음 (ldd)"  "! ldd /opt/mysql/bin/mysqld | grep -q 'not found'"

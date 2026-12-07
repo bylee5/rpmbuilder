@@ -140,7 +140,7 @@ if [ "${NO_LOG:-0}" != "1" ]; then
     | tee "$LATEST" > "$PROGRESS"
   progress_filter() {
     sed -u 's/\x1b\[[0-9;]*m//g' \
-      | grep --line-buffered -E '^==> |^    버전  |\[FAIL\]|\[실패\]|\[오류\]|[0-9]+ passed, [0-9]+ failed|검사 성공|모든 검사 통과' \
+      | grep --line-buffered -E '^==> |^    버전  |^    빌드 추가값 |\[FAIL\]|\[실패\]|\[오류\]|[0-9]+ passed, [0-9]+ failed|검사 성공|모든 검사 통과' \
       | while IFS= read -r l; do printf '%s %s\n' "$(date +%T)" "$l" | tee -a "$LATEST" >> "$PROGRESS"; done
   }
   exec > >(tee -a "$FULL_LOG" >(progress_filter)) 2>&1
@@ -165,9 +165,19 @@ if [ -z "$OLD_VER" ] || [ -z "$NEW_VER" ]; then
   [ -n "$NEW_VER" ] || die "버전 자동 확인 실패"
 fi
 
+# 빌드 때 추가로 넘길 spec 매크로 (test-env.sh 의 build_defines, 예: 감사 플러그인 최신 릴리스 audit_ver)
+EXTRA_DEFINES=(); EXTRA_DESC=""
+if declare -F build_defines >/dev/null; then
+  while read -r m v; do
+    [ -n "$m" ] || continue
+    EXTRA_DEFINES+=(--define "$m $v"); EXTRA_DESC="$EXTRA_DESC $m=$v"
+  done < <(build_defines)
+fi
+
 log "검사 설정"
 echo "    패키지      : $PKG  ($SPEC)"
 echo "    버전        : $OLD_VER-$OLD_REL → $NEW_VER-$REL"
+[ -n "$EXTRA_DESC" ] && echo "    빌드 추가값 :$EXTRA_DESC"
 echo "    저장소      : $OUT_DIR  (저장소 ID: $REPO_ID)"
 echo "    검사 이미지 : $TEST_IMAGE"
 
@@ -182,9 +192,9 @@ else
       ls -1 "$OUT_DIR/$PKG-$ver-$rel".*.rpm | sed 's/^/    /'
     else
       log "1) 빌드: $PKG $ver-$rel"
-      echo "    \$ sh build-rpm.sh $SPEC $TARGET_OS --define \"$VER_MACRO $ver\" --define \"rel $rel\""
+      echo "    \$ sh build-rpm.sh $SPEC $TARGET_OS --define \"$VER_MACRO $ver\" --define \"rel $rel\"${EXTRA_DESC:+ (+$EXTRA_DESC)}"
       BUILD_MODE="${BUILD_MODE:-container}" OUT_DIR="$OUT_DIR" bash "$SCRIPT_DIR/build-rpm.sh" \
-        "$SPEC" "$TARGET_OS" --define "$VER_MACRO $ver" --define "rel $rel"
+        "$SPEC" "$TARGET_OS" --define "$VER_MACRO $ver" --define "rel $rel" ${EXTRA_DEFINES[@]+"${EXTRA_DEFINES[@]}"}
     fi
   done
 fi

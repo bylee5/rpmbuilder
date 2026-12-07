@@ -58,7 +58,7 @@ load_pkg_env() {  # load_pkg_env <저장소 ID>
   SPEC="$PKG_DIR/$1.spec"
   local env="$PKG_DIR/test-env.sh"
   [ -f "$env" ] || env="$PKG_DIR/../common/test-env.sh"
-  unset -f list_versions version_url test_setup test_cleanup 2>/dev/null || true
+  unset -f list_versions version_url test_setup test_cleanup build_defines list_components 2>/dev/null || true
   # shellcheck source=/dev/null
   . "$env"
 }
@@ -75,4 +75,26 @@ s3_list() {  # s3_list <저장소 ID> : S3 저장소의 RPM 파일 이름
 }
 latest_in_s3() {  # latest_in_s3 <저장소 ID> <PKG> → "버전 Release번호" (없으면 빈 값)
   s3_list "$1" | rpm_versions "$2" | tail -1
+}
+
+# S3 저장소의 RPM 이 제공(Provides)하는 기능의 버전. RPM 을 받지 않고 repodata 의 primary.xml 에서 읽음
+#   s3_provides <저장소 ID> <PKG> <버전> <Release번호> <Provides 이름>  → 버전 (없으면 빈 값)
+#   예) s3_provides mysql84 mysql 8.4.13.1 4 mysql-server-audit → 0.4.1
+s3_provides() {
+  local base="$S3_YUM/$1/repodata" primary
+  primary="$(aws s3 cp "$base/repomd.xml" - 2>/dev/null \
+    | grep -oE 'href="repodata/[^"]*-primary\.xml\.gz"' | head -1 | sed 's/^href="repodata\///; s/"$//')"
+  [ -n "$primary" ] || return 0
+  aws s3 cp "$base/$primary" - 2>/dev/null | gzip -dc 2>/dev/null | python3 -c '
+import sys, xml.etree.ElementTree as ET
+pkg, ver, rel, cap = sys.argv[1:5]
+ns = {"c": "http://linux.duke.edu/metadata/common", "rpm": "http://linux.duke.edu/metadata/rpm"}
+for p in ET.parse(sys.stdin).getroot().findall("c:package", ns):
+    v = p.find("c:version", ns)
+    if p.findtext("c:name", namespaces=ns) != pkg or v.get("ver") != ver or v.get("rel").split(".")[0] != rel:
+        continue
+    for e in p.findall("c:format/rpm:provides/rpm:entry", ns):
+        if e.get("name") == cap:
+            print(e.get("ver") or ""); sys.exit(0)
+' "$2" "$3" "$4" "$5" || true
 }

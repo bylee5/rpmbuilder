@@ -44,9 +44,11 @@
 #   tarball 에 플러그인 소스를 넣고 플러그인만 컴파일해서 /opt/mysql/lib/plugin 에 넣는다.
 #   my.cnf 에 server_audit.cnf(../common) 내용을 덧붙여 적재한다 (기록은 기본 OFF).
 #   MySQL LTS(8.4, 9.7) spec 에 같은 내용이 있으므로 함께 고칠 것.
-#   빼고 빌드: --without server_audit  /  플러그인 버전: --define "audit_ver X.Y.Z"
+#   플러그인 버전: test-rpm.sh / 자동 배포는 GitHub 최신 릴리스를 --define "audit_ver X.Y.Z" 로 넘긴다
+#   (../common/test-env.sh 의 build_defines). 아래 값은 직접 build-rpm.sh 를 쓰거나 확인에 실패했을 때의 기본값.
+#   빼고 빌드: --without server_audit
 %bcond_without server_audit
-%{!?audit_ver:%global audit_ver 0.4.1}
+%{!?audit_ver:%global audit_ver 0.5.0}
 
 # --- 미리 빌드된 바이너리 처리 ---
 # debuginfo 패키지 생성 안 함

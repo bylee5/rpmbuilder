@@ -3,6 +3,9 @@
 매일 03:00(KST), 빌드 서버(`/root/rpm_test`, EL9)에서 `targets.conf`의 저장소마다 다음을 진행합니다.
 
 1. 벤더의 최신 버전과 S3 저장소의 최신 버전을 비교합니다 (`check-updates.sh`).
+   함께 빌드하는 구성 요소(mysql 감사 플러그인 `server_audit`)는 항상 GitHub 최신 릴리스로 빌드합니다.
+   MySQL 버전이 그대로여도, S3 최신 RPM 에 든 플러그인(Provides `mysql-server-audit`)이 최신 릴리스보다 낮으면
+   같은 버전을 Release+1 로 다시 빌드·검사·배포합니다.
 2. 새 버전이 있으면 Release 1로 빌드한 뒤, S3에 있는 이전 버전을 설치하고 새 버전으로 업데이트하는 검사를 합니다 (`release.sh` → `test-rpm.sh`).
 3. 검사를 통과하면 RPM에 서명하고 S3(prod)에 올립니다 (`publish-s3.sh`).
 4. 결과를 Slack으로 알립니다.
@@ -72,7 +75,7 @@ systemctl start dba-repo-auto        # 바로 한 번 실행
 | 한 저장소만 정지 | `touch /etc/dba-repo/hold-mysql84` |
 | 수동 실행 | `systemctl start dba-repo-auto` / 로그 `journalctl -u dba-repo-auto`, `/var/log/dba-repo/<날짜>/` |
 | 확인만 | `bash auto/check-updates.sh [저장소 ID]` |
-| 특정 버전 배포 | `bash auto/release.sh mysql84 8.4.14` |
+| 특정 버전 배포 | `bash auto/release.sh mysql84 8.4.14` (같은 버전 재빌드: `... 8.4.13.1 5`, Release 지정) |
 | Windows 배포물 올리기 | `bash auto/publish-s3.sh windows <저장소 ID>` (`dist/windows/<저장소 ID>`, 설치 스크립트 포함) |
 | spec·설정 수정 후 재배포 (Release 올림) | 수동: `REL=N bash build-rpm.sh ...` → `publish-s3.sh push <저장소> <rpm>` |
 
