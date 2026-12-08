@@ -30,7 +30,7 @@ rpmbuilder/
 │  ├─ mssql/      mssqltop0/
 │  ├─ postgresql/ postgresql19/  postgresqltop0/
 │  ├─ prometheus/ common/  node-exporter1/  mysqld-exporter0/  postgres-exporter0/  mongodb-exporter0/
-│  │              sql-exporter0/  prometheus313/  windows/ (windows_exporter MSI, sql_exporter zip)
+│  │              sql-exporter0/  prometheus313/  alertmanager0/  windows/ (windows_exporter MSI, sql_exporter zip)
 │  ├─ grafana/    grafana13/
 │  └─ datadog/    datadog-agent7/  windows/ (Windows MSI 미러/설치 스크립트)
 ├─ sources/                내려받은 원본 (자동, 커밋하지 않음)

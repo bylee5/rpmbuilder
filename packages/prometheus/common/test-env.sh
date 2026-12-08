@@ -1,7 +1,7 @@
-# test-env.sh : test-rpm.sh 가 읽는 Prometheus 계열(익스포터, prometheus) 공용 검사 설정 (호스트에서 source)
+# test-env.sh : test-rpm.sh 가 읽는 Prometheus 계열(익스포터, prometheus, alertmanager) 공용 검사 설정 (호스트에서 source)
 #   사용 가능한 변수: SPEC, TARGET_OS, ARCH
 #   spec 의 %global 값(major, repo_name, gh_repo, upstream, tag_v)을 읽어 저장소마다 따로 적지 않는다.
-#     major     : 저장소가 따라가는 버전 앞부분 (node-exporter1 → 1, prometheus313 → 3.13)
+#     major     : 저장소가 따라가는 버전 앞부분 (node-exporter1 → 1, prometheus313 → 3.13, alertmanager0 → 0)
 #     gh_repo   : GitHub 저장소 (prometheus/node_exporter)
 #     upstream  : tarball·바이너리 이름 (node_exporter)
 #     tag_v     : 릴리스 태그 앞 글자 (v1.13.1 → v, sql_exporter 처럼 없으면 %{nil})

@@ -1,4 +1,4 @@
-# test-inner.sh : Prometheus 계열(익스포터, prometheus) 설치 → 실행 → 업데이트 → 삭제 검사 (6~9단계)
+# test-inner.sh : Prometheus 계열(익스포터, prometheus, alertmanager) 설치 → 실행 → 업데이트 → 삭제 검사 (6~9단계)
 #   test-rpm.sh 가 공통 부분(검사 함수, 저장소 설정 2~5단계) 뒤에 붙여 컨테이너에서 실행한다.
 #   사용 가능: run, check, log / OLD_VER, NEW_VER, REPO_ID, REL, OLD_REL, PKG
 #
@@ -26,6 +26,9 @@ case "$PKG" in
   prometheus)        BIN=prometheus;        PORT=9090; CONF=/etc/prometheus/prometheus.env
                      EXTRA_BIN=promtool; DATA_DIR=/data/prometheus;          METRIC='^prometheus_tsdb_head_series'
                      CONFIGS=(/etc/prometheus/prometheus.yml) ;;
+  alertmanager)      BIN=alertmanager;      PORT=9093; CONF=/etc/alertmanager/alertmanager.env
+                     EXTRA_BIN=amtool; DATA_DIR=/data/alertmanager;          METRIC='^alertmanager_cluster_enabled 0'
+                     CONFIGS=(/etc/alertmanager/alertmanager.yml) ;;
   *) echo "test-inner.sh: 모르는 패키지 $PKG"; exit 1 ;;
 esac
 PREFIX=/opt/$PKG
@@ -71,7 +74,20 @@ check_running() {  # check_running <버전>
       check "쿼리 API (up)"                         "curl -sf 'http://127.0.0.1:$PORT/api/v1/query?query=up' | grep -q '\"status\":\"success\"'"
       check "데이터 기록됨 ($DATA_DIR)"              "ls $DATA_DIR | grep -qE '^(wal|chunks_head)$'"
     fi
+    if [ "$PKG" = alertmanager ]; then
+      local AMT="amtool --alertmanager.url=http://127.0.0.1:$PORT"
+      check "준비 완료 (/-/ready)"                  "curl -sf http://127.0.0.1:$PORT/-/ready"
+      check "HA 클러스터 꺼짐 (/api/v2/status)"     "curl -sf http://127.0.0.1:$PORT/api/v2/status | grep -q '\"status\":\"disabled\"'"
+      if [ -f /tmp/am-silence ]; then
+        check "업데이트 전 만든 silence 유지됨"     "$AMT silence query -q alertname=pkgtest | grep -qx \"\$(cat /tmp/am-silence)\""
+      else
+        run "$AMT silence add alertname=pkgtest --author=pkgtest --comment=pkgtest --duration=1000h > /tmp/am-silence"
+        check "amtool 로 silence 생성"              "[ -s /tmp/am-silence ]"
+      fi
+    fi
     stop_svc
+    # alertmanager 는 종료할 때 silence·알림 기록을 파일로 씀
+    [ "$PKG" = alertmanager ] && check "데이터 기록됨 ($DATA_DIR/silences)" "[ -s $DATA_DIR/silences ]"
   else
     FAIL=$((FAIL+1)); FAILED+=("서비스 실행 ($v)")
   fi
@@ -102,6 +118,11 @@ if [ -n "$SECRET" ]; then
 fi
 [ -n "$DATA_DIR" ] && check "데이터 폴더 $DATA_DIR (0750 $SVC_USER)" "[ \"\$(stat -c '%a %U' $DATA_DIR)\" = '750 $SVC_USER' ]"
 [ "$PKG" = prometheus ] && check "promtool check config" "promtool check config /etc/prometheus/prometheus.yml"
+if [ "$PKG" = alertmanager ]; then
+  check "amtool check-config"                   "amtool check-config /etc/alertmanager/alertmanager.yml"
+  # Slack 웹훅·SMTP 비밀번호가 들어가는 파일
+  check "alertmanager.yml 권한 0640 root:$SVC_USER" "[ \"\$(stat -c '%a %U %G' /etc/alertmanager/alertmanager.yml)\" = '640 root $SVC_USER' ]"
+fi
 [ "$PKG" = sql-exporter ] && check "sql_exporter -config.check" \
   "cd /etc/sql-exporter && runuser -u $SVC_USER -- $PREFIX/$BIN -config.file=/etc/sql-exporter/sql_exporter.yml -config.check"
 check "라이브러리 누락 없음 (ldd)"              "! ldd $PREFIX/$BIN 2>&1 | grep -q 'not found'"

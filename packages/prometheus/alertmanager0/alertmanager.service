@@ -1,0 +1,25 @@
+# alertmanager.service : alertmanager 패키지가 설치
+#   알림 경로: /etc/alertmanager/alertmanager.yml, 옵션: /etc/alertmanager/alertmanager.env, 데이터: /data/alertmanager
+#   설정만 바꿨으면 재시작 대신 systemctl reload alertmanager
+[Unit]
+Description=Prometheus Alertmanager
+Documentation=https://prometheus.io/docs/alerting/latest/alertmanager/
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=alertmanager
+Group=alertmanager
+EnvironmentFile=-/etc/alertmanager/alertmanager.env
+ExecStart=/opt/alertmanager/alertmanager --config.file=/etc/alertmanager/alertmanager.yml --storage.path=/data/alertmanager $OPTIONS
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=on-failure
+RestartSec=5
+LimitNOFILE=65536
+NoNewPrivileges=true
+ProtectSystem=full
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

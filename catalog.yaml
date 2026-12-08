@@ -121,6 +121,8 @@ monitoring:
       verify: "릴리스 체크섬 (현재 빌드에서 자동 검증 안 함)", notes: "서비스 node_exporter(포트 9100), 옵션 /etc/node-exporter/node-exporter.env. 업데이트 시 실행 중이면 재시작" }
   - { package: prometheus,           repo: prometheus313, status: done, source_type: go-bin, vendor: Prometheus, page: https://github.com/prometheus/prometheus/releases,
       verify: "릴리스 체크섬 (현재 빌드에서 자동 검증 안 함)", notes: "LTS 줄만 따라감(3.5 지원 종료 → 3.13 LTS). prometheus·promtool, 설정 /etc/prometheus/prometheus.yml(벤더 기본값), 데이터 /data/prometheus, 서비스 prometheus(포트 9090). 업데이트 시 재시작하지 않음. 다음 LTS 는 새 저장소 폴더" }
+  - { package: alertmanager,         repo: alertmanager0, status: done, source_type: go-bin, vendor: Prometheus, page: https://github.com/prometheus/alertmanager/releases,
+      verify: "릴리스 체크섬 (현재 빌드에서 자동 검증 안 함)", notes: "alertmanager·amtool, 설정 /etc/alertmanager/alertmanager.yml(벤더 기본값, 웹훅·SMTP 비밀번호가 들어가므로 0640 root:alertmanager), 데이터 /data/alertmanager, 서비스 alertmanager(포트 9093). HA 클러스터(9094)는 기본 꺼짐. 업데이트 시 재시작하지 않음" }
   - { package: grafana,              repo: grafana13, status: done, source_type: tarball, vendor: Grafana Labs, page: "https://grafana.com/grafana/download?edition=oss",
       verify: "sha256 (다운로드 페이지, 현재 빌드에서 자동 검증 안 함)", notes: "OSS 판. 공식 RPM 과 같은 이름(Epoch 2 로 우선). /opt/grafana, 설정 /etc/grafana/grafana.ini(0640), 데이터 /data/grafana/{data,logs,plugins}, 서비스 grafana-server(포트 3000). 사용 통계·업데이트 확인 끔. 업데이트 시 재시작하지 않음" }
   - { package: windows-exporter,     repo: windows/windows-exporter0, status: done, source_type: msi, vendor: prometheus-community, page: https://github.com/prometheus-community/windows_exporter/releases,
