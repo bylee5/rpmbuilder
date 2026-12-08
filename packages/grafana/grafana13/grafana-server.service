@@ -1,0 +1,30 @@
+# grafana-server.service : grafana 패키지가 설치
+#   설정: /etc/grafana/grafana.ini, 데이터: /data/grafana, 프로그램: /opt/grafana
+#   (공식 RPM 의 유닛을 바탕으로 경로만 사내 규칙으로 바꿈)
+[Unit]
+Description=Grafana server
+Documentation=https://grafana.com/docs/grafana/latest/
+Wants=network-online.target
+After=network-online.target
+After=postgresql.service mysqld.service
+
+[Service]
+Type=notify
+User=grafana
+Group=grafana
+WorkingDirectory=/opt/grafana
+RuntimeDirectory=grafana
+RuntimeDirectoryMode=0750
+Environment=PLUGIN_UNIX_SOCKET_DIR=/run/grafana
+ExecStart=/opt/grafana/bin/grafana server --homepath=/opt/grafana --config=/etc/grafana/grafana.ini --pidfile=/run/grafana/grafana-server.pid --packaging=rpm
+Restart=on-failure
+LimitNOFILE=10000
+TimeoutStopSec=20
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=full
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target

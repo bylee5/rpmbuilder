@@ -1,0 +1,23 @@
+# mysqld_exporter.service : mysqld-exporter 패키지가 설치
+#   접속 정보: /etc/mysqld-exporter/my.cnf, 옵션: /etc/mysqld-exporter/mysqld-exporter.env
+#   PrivateTmp 를 쓰지 않음: mysql 패키지의 소켓(/tmp/mysql.sock)으로 접속할 수 있어야 함
+[Unit]
+Description=Prometheus MySQL Exporter
+Documentation=https://github.com/prometheus/mysqld_exporter
+Wants=network-online.target
+After=network-online.target mysqld.service
+
+[Service]
+Type=simple
+User=mysqld_exporter
+Group=mysqld_exporter
+EnvironmentFile=-/etc/mysqld-exporter/mysqld-exporter.env
+ExecStart=/opt/mysqld-exporter/mysqld_exporter --config.my-cnf=/etc/mysqld-exporter/my.cnf $OPTIONS
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=full
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

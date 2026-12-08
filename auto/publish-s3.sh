@@ -136,6 +136,8 @@ win_installer() {
     datadog-agent7)                                     echo packages/datadog/windows/install-datadog-agent.ps1 ;;
     mongosh2|mongodb-tools100)                          echo packages/mongodb/windows/install-mongodb-msi.ps1 ;;
     mysqltop0|postgresqltop0|mongodbtop0|mssqltop0)     echo windows/install-pytool.ps1 ;;
+    windows-exporter0)                                  echo packages/prometheus/windows/install-windows-exporter.ps1 ;;
+    sql-exporter0)                                      echo packages/prometheus/windows/install-sql-exporter.ps1 ;;
   esac
 }
 publish_windows() {  # publish_windows <저장소 ID> <폴더>

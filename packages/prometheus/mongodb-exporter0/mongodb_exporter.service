@@ -1,0 +1,22 @@
+# mongodb_exporter.service : mongodb-exporter 패키지가 설치
+#   접속 주소·옵션: /etc/mongodb-exporter/mongodb-exporter.env
+[Unit]
+Description=Percona MongoDB Exporter
+Documentation=https://github.com/percona/mongodb_exporter
+Wants=network-online.target
+After=network-online.target mongod.service
+
+[Service]
+Type=simple
+User=mongodb_exporter
+Group=mongodb_exporter
+EnvironmentFile=-/etc/mongodb-exporter/mongodb-exporter.env
+ExecStart=/opt/mongodb-exporter/mongodb_exporter $OPTIONS
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=full
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

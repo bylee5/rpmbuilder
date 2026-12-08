@@ -1,0 +1,23 @@
+# sql_exporter.service : sql-exporter 패키지가 설치
+#   설정: /etc/sql-exporter/sql_exporter.yml (*.collector.yml 은 같은 폴더에서 읽음), 옵션: sql-exporter.env
+[Unit]
+Description=Prometheus SQL Exporter
+Documentation=https://burningalchemist.github.io/sql_exporter/
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=sql_exporter
+Group=sql_exporter
+WorkingDirectory=/etc/sql-exporter
+EnvironmentFile=-/etc/sql-exporter/sql-exporter.env
+ExecStart=/opt/sql-exporter/sql_exporter -config.file=/etc/sql-exporter/sql_exporter.yml $OPTIONS
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=full
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

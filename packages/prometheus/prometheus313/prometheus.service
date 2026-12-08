@@ -1,0 +1,27 @@
+# prometheus.service : prometheus 패키지가 설치
+#   수집 대상: /etc/prometheus/prometheus.yml, 옵션: /etc/prometheus/prometheus.env, 데이터: /data/prometheus
+#   설정만 바꿨으면 재시작 대신 systemctl reload prometheus
+[Unit]
+Description=Prometheus monitoring system
+Documentation=https://prometheus.io/docs/
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=prometheus
+Group=prometheus
+EnvironmentFile=-/etc/prometheus/prometheus.env
+ExecStart=/opt/prometheus/prometheus --config.file=/etc/prometheus/prometheus.yml --storage.tsdb.path=/data/prometheus $OPTIONS
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=on-failure
+RestartSec=5
+# 종료 시 헤드 블록 저장 시간 확보
+TimeoutStopSec=300
+LimitNOFILE=65536
+NoNewPrivileges=true
+ProtectSystem=full
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

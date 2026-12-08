@@ -29,6 +29,9 @@ rpmbuilder/
 │  ├─ mongodb/    common/  mongodb83/  mongodb90/  mongosh2/  mongodb-tools100/  mongodbtop0/  windows/ (mongosh·tools MSI)
 │  ├─ mssql/      mssqltop0/
 │  ├─ postgresql/ postgresql19/  postgresqltop0/
+│  ├─ prometheus/ common/  node-exporter1/  mysqld-exporter0/  postgres-exporter0/  mongodb-exporter0/
+│  │              sql-exporter0/  prometheus313/  windows/ (windows_exporter MSI, sql_exporter zip)
+│  ├─ grafana/    grafana13/
 │  └─ datadog/    datadog-agent7/  windows/ (Windows MSI 미러/설치 스크립트)
 ├─ sources/                내려받은 원본 (자동, 커밋하지 않음)
 ├─ dist/                   결과 = S3 에 올릴 내용
@@ -51,6 +54,7 @@ $env:SKIP_BUILD='1'; .\dev.ps1 sh test-rpm.sh mysql84   # 빌드 생략, 저장�
 .\dev.ps1 sh build-rpm.sh packages/mysql/mysql84/mysql84.spec al2023 --define "mysql_ver 8.4.13.1"
 .\packages\datadog\windows\fetch-msi.ps1         # Windows MSI 최신 2개 받기 + 서명 검증 (datadog-agent7)
 .\packages\mongodb\windows\fetch-msi.ps1         # mongosh2, mongodb-tools100 MSI
+.\packages\prometheus\windows\fetch-windows.ps1  # windows-exporter0 MSI, sql-exporter0 zip (릴리스 sha256sums.txt 로 검증)
 .\dev.ps1 sh windows/build-pytool.sh mysqltop0    # *top 도구 Windows zip (postgresqltop0, mongodbtop0, mssqltop0)
 ```
 
@@ -70,12 +74,14 @@ $env:SKIP_BUILD='1'; .\dev.ps1 sh test-rpm.sh mysql84   # 빌드 생략, 저장�
 
 ## Windows 서버 설치/업데이트
 
-S3 의 `windows/<저장소 ID>/` 에서 받아 SHA256(와 MSI 는 벤더 코드 서명)을 확인한 뒤 설치한다. 업데이트는 같은 명령을 다시 실행.
+S3 의 `windows/<저장소 ID>/` 에서 받아 SHA256(와 datadog·MongoDB MSI 는 벤더 코드 서명)을 확인한 뒤 설치한다. 업데이트는 같은 명령을 다시 실행.
 
 | 저장소 | 형태 | 설치 스크립트 |
 |---|---|---|
 | datadog-agent7 | 공식 MSI | `packages/datadog/windows/install-datadog-agent.ps1 -RepoUrl <주소>` (최초 설치는 API 키 필요) |
 | mongosh2, mongodb-tools100 | 공식 MSI | `packages/mongodb/windows/install-mongodb-msi.ps1 -Repo <저장소 ID> -RepoUrl <주소>` |
 | mysqltop0, postgresqltop0, mongodbtop0, mssqltop0 | 휠 zip | `windows/install-pytool.ps1 -RepoUrl <주소>` (서버에 Python 3.9 이상 필요) |
+| windows-exporter0 | 공식 MSI | `packages/prometheus/windows/install-windows-exporter.ps1 -RepoUrl <주소> [-Collectors ...] [-Firewall]` (서비스 windows_exporter, 포트 9182) |
+| sql-exporter0 | 공식 zip | `packages/prometheus/windows/install-sql-exporter.ps1 -RepoUrl <주소>` (서비스 sql_exporter, 포트 9399, 설정 `C:\ProgramData\DBA\sql_exporter`) |
 
 `<주소>` = `https://<버킷>.s3.<리전>.amazonaws.com/windows/<저장소 ID>` (로컬/공유 폴더도 가능)

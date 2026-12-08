@@ -22,6 +22,7 @@
 #     python  : pip 배포 → /opt/<이름> 에 venv 통째로 패키징
 #     msi     : Windows 공식 MSI 를 서명 검증 후 그대로 배포 (packages/<제품>/windows/fetch-msi.ps1, 공용 함수 windows/msi-lib.ps1)
 #     winzip  : Windows 용 Python 도구 묶음(휠 zip) → 서버 Python 으로 venv 설치 (windows/build-pytool.sh, install-pytool.ps1)
+#     winbin  : Windows 용 공식 바이너리 zip → 체크섬 검증 후 그대로 배포, 설치 스크립트가 서비스 등록
 #
 # 주의: 파일명 규칙과 제공 여부는 벤더가 바꿀 수 있으므로 새 버전마다 다운로드 페이지에서 확인할 것.
 
@@ -36,6 +37,8 @@ mysql:
       verify: "없음 (현재 빌드에서 자동 검증 안 함)", notes: "메이저 고정 없이 항상 최신 Shell 하나 (최신 Shell 이 8.0 이상 서버 모두 지원 → 8.4·9.7 공용). 버전 목록은 GitHub 태그(mysql/mysql-shell). /opt/mysql-shell, /usr/local/bin/mysqlsh. 번들 OpenSSL·Python 3.13 은 AutoReq 에서 제외, .pyc 는 빌드 때 미리 생성. 긴급 수정 릴리스(26.10.0.1)는 --version 에 앞 세 자리만 표시" }
   - { package: mysql-router,         repo: mysql-router84, status: todo, source_type: tarball, vendor: Oracle, page: https://dev.mysql.com/downloads/router/,
       verify: "MD5 + GPG", notes: "InnoDB Cluster/ReplicaSet 사용 시" }
+  - { package: mysqld-exporter,      repo: mysqld-exporter0, status: done, source_type: go-bin, vendor: Prometheus, page: https://github.com/prometheus/mysqld_exporter/releases,
+      verify: "릴리스 체크섬 (현재 빌드에서 자동 검증 안 함)", notes: "서비스 mysqld_exporter(포트 9104). 접속 정보 /etc/mysqld-exporter/my.cnf (0640, 예시 비밀번호만, 기본 소켓 /tmp/mysql.sock). 업데이트 시 실행 중이면 재시작" }
   - { package: gh-ost,               repo: gh-ost,     status: todo, source_type: go-bin,  vendor: GitHub,  page: https://github.com/github/gh-ost/releases,
       verify: "릴리스 체크섬", notes: "" }
   - { package: mysqltop,             repo: mysqltop0,  status: done, source_type: source, vendor: bylee5, page: https://github.com/bylee5/mysqltop/releases,
@@ -74,8 +77,8 @@ mongodb:
       verify: "휠 sha256(spec 고정)", notes: "Python TUI 모니터. 시스템 python3(3.9) 사용, pymongo 4.18.3·dnspython 2.7.0 휠 동봉. 설정 /etc/mongodbtop/mongodbtop.ini (~/.mongodbtop.ini 우선)" }
   - { package: mongodbtop,           repo: windows/mongodbtop0, status: done, source_type: winzip, vendor: bylee5, page: https://github.com/bylee5/mongodbtop/releases,
       verify: "SHA256SUMS", notes: "Windows 용 zip: 도구 + 의존성 win_amd64 휠(Python 3.9~3.14, uv 로 Windows 기준 의존성 확정). 서버 Python 으로 venv 설치 (windows/build-pytool.sh → windows/install-pytool.ps1)" }
-  - { package: mongodb-exporter,     repo: mongodb-exporter, status: todo, source_type: go-bin, vendor: Percona, page: https://github.com/percona/mongodb_exporter/releases,
-      verify: "릴리스 체크섬", notes: "" }
+  - { package: mongodb-exporter,     repo: mongodb-exporter0, status: done, source_type: go-bin, vendor: Percona, page: https://github.com/percona/mongodb_exporter/releases,
+      verify: "릴리스 체크섬 (현재 빌드에서 자동 검증 안 함)", notes: "서비스 mongodb_exporter(포트 9216). 접속 주소 MONGODB_URI 는 /etc/mongodb-exporter/mongodb-exporter.env (0640, 예시 비밀번호만). 업데이트 시 실행 중이면 재시작" }
 
 postgresql:
   - { package: postgresql,           repo: postgresql17, status: todo, source_type: source, vendor: PGDG,  page: https://www.postgresql.org/ftp/source/,
@@ -96,17 +99,29 @@ postgresql:
       verify: "휠 sha256(spec 고정)", notes: "Python TUI 모니터. 시스템 python3(3.9), psycopg 3.2.13(binary, libpq 포함)·typing_extensions 4.16.0 휠 동봉 → OS libpq 불필요. 설정 /etc/postgresqltop/postgresqltop.ini (~/.postgresqltop.ini 우선)" }
   - { package: postgresqltop,        repo: windows/postgresqltop0, status: done, source_type: winzip, vendor: bylee5, page: https://github.com/bylee5/postgresqltop/releases,
       verify: "SHA256SUMS", notes: "Windows 용 zip: 도구 + 의존성 win_amd64 휠(Python 3.9~3.14, uv 로 Windows 기준 의존성 확정). 서버 Python 으로 venv 설치 (windows/build-pytool.sh → windows/install-pytool.ps1)" }
-  - { package: postgres-exporter,    repo: postgres-exporter, status: todo, source_type: go-bin, vendor: prometheus-community, page: https://github.com/prometheus-community/postgres_exporter/releases,
-      verify: "릴리스 체크섬", notes: "" }
+  - { package: postgres-exporter,    repo: postgres-exporter0, status: done, source_type: go-bin, vendor: prometheus-community, page: https://github.com/prometheus-community/postgres_exporter/releases,
+      verify: "릴리스 체크섬 (현재 빌드에서 자동 검증 안 함)", notes: "서비스 postgres_exporter(포트 9187). 접속 주소 DATA_SOURCE_NAME 은 /etc/postgres-exporter/postgres-exporter.env (0640, 예시 비밀번호만). 업데이트 시 실행 중이면 재시작" }
 
 mssql:
   - { package: mssqltop,             repo: mssqltop0, status: done, source_type: source, vendor: bylee5, page: https://github.com/bylee5/mssqltop/releases,
       verify: "휠 sha256(spec 고정)", notes: "SQL Server Python TUI 모니터. 시스템 python3(3.9), pyodbc 5.3.0 휠 동봉, Requires unixODBC, Recommends msodbcsql18(Microsoft 저장소, 서버에서 별도 설치). 설정 /etc/mssqltop/mssqltop.ini" }
   - { package: mssqltop,             repo: windows/mssqltop0, status: done, source_type: winzip, vendor: bylee5, page: https://github.com/bylee5/mssqltop/releases,
       verify: "SHA256SUMS", notes: "Windows 용 zip: 도구 + 의존성 win_amd64 휠(Python 3.9~3.14, uv 로 Windows 기준 의존성 확정). 서버 Python 으로 venv 설치 (windows/build-pytool.sh → windows/install-pytool.ps1). 서버에 Microsoft ODBC Driver for SQL Server 필요" }
+  - { package: sql-exporter,         repo: sql-exporter0, status: done, source_type: go-bin, vendor: burningalchemist, page: https://github.com/burningalchemist/sql_exporter/releases,
+      verify: "릴리스 체크섬 (현재 빌드에서 자동 검증 안 함)", notes: "SQL Server 등 SQL 익스포터. 서비스 sql_exporter(포트 9399). 설정 /etc/sql-exporter/sql_exporter.yml(0640, 벤더 예시 그대로) + mssql_standard.collector.yml. /metrics 는 대상 DB 접속이 돼야 응답, 익스포터 자체는 /sql_exporter_metrics" }
+  - { package: sql-exporter,         repo: windows/sql-exporter0, status: done, source_type: winbin, vendor: burningalchemist, page: https://github.com/burningalchemist/sql_exporter/releases,
+      verify: "릴리스 sha256sums.txt", notes: "Windows 공식 zip 이름만 정리(sql-exporter-<버전>-x86_64.zip). 설치 스크립트가 버전별 폴더(C:\\Program Files\\DBA\\sql_exporter\\<버전>)에 풀고 서비스 sql_exporter 등록, 설정 C:\\ProgramData\\DBA\\sql_exporter(관리자·SYSTEM 만 읽기). packages/prometheus/windows/fetch-windows.ps1, install-sql-exporter.ps1" }
 
 monitoring:
   - { package: datadog-agent,        repo: datadog-agent7, status: done, source_type: rpm, vendor: Datadog, page: https://yum.datadoghq.com/stable/7/x86_64/,
       verify: "벤더 RPM GPG 서명 (rpm -K, 현재 빌드에서 자동 검증 안 함)", notes: "공식 RPM 의 파일·권한·스크립트를 그대로 옮기고 Epoch 2·N.DBA 만 변경. 이름은 벤더 installer 의존 때문에 유지. datadog.yaml(API 키)은 패키지에 넣지 않음" }
   - { package: datadog-agent,        repo: windows/datadog-agent7, status: done, source_type: msi, vendor: Datadog, page: https://s3.amazonaws.com/ddagent-windows-stable/installers_v2.json,
       verify: "Authenticode 서명 + MSI 제품 정보", notes: "Windows 용. MSI 는 수정하지 않고 이름만 정리(datadog-agent-<버전>-x86_64.msi), SHA256SUMS·LATEST 생성 → dist/windows/datadog-agent7" }
+  - { package: node-exporter,        repo: node-exporter1, status: done, source_type: go-bin, vendor: Prometheus, page: https://github.com/prometheus/node_exporter/releases,
+      verify: "릴리스 체크섬 (현재 빌드에서 자동 검증 안 함)", notes: "서비스 node_exporter(포트 9100), 옵션 /etc/node-exporter/node-exporter.env. 업데이트 시 실행 중이면 재시작" }
+  - { package: prometheus,           repo: prometheus313, status: done, source_type: go-bin, vendor: Prometheus, page: https://github.com/prometheus/prometheus/releases,
+      verify: "릴리스 체크섬 (현재 빌드에서 자동 검증 안 함)", notes: "LTS 줄만 따라감(3.5 지원 종료 → 3.13 LTS). prometheus·promtool, 설정 /etc/prometheus/prometheus.yml(벤더 기본값), 데이터 /data/prometheus, 서비스 prometheus(포트 9090). 업데이트 시 재시작하지 않음. 다음 LTS 는 새 저장소 폴더" }
+  - { package: grafana,              repo: grafana13, status: done, source_type: tarball, vendor: Grafana Labs, page: "https://grafana.com/grafana/download?edition=oss",
+      verify: "sha256 (다운로드 페이지, 현재 빌드에서 자동 검증 안 함)", notes: "OSS 판. 공식 RPM 과 같은 이름(Epoch 2 로 우선). /opt/grafana, 설정 /etc/grafana/grafana.ini(0640), 데이터 /data/grafana/{data,logs,plugins}, 서비스 grafana-server(포트 3000). 사용 통계·업데이트 확인 끔. 업데이트 시 재시작하지 않음" }
+  - { package: windows-exporter,     repo: windows/windows-exporter0, status: done, source_type: msi, vendor: prometheus-community, page: https://github.com/prometheus-community/windows_exporter/releases,
+      verify: "릴리스 sha256sums.txt + MSI 제품 정보", notes: "MSI 는 자체 인증서 서명이라 Authenticode 대신 체크섬으로 검증. 이름만 정리(windows-exporter-<버전>-x86_64.msi). 서비스 windows_exporter(포트 9182), 설치 옵션 -Collectors/-ListenPort/-Firewall. packages/prometheus/windows/fetch-windows.ps1, install-windows-exporter.ps1" }

@@ -92,7 +92,9 @@ dnf install mysql            # 처음 설치 시 공개키 확인 후 가져옴 
   - spec 폴더를 만들고 검사합니다.
   - `bootstrap`으로 첫 업로드를 합니다.
   - `targets.conf`에 추가합니다.
+- **Prometheus 다음 LTS**: prometheus313 은 3.13.x 만 따라갑니다. 다음 LTS(예: 3.21)가 나오면 새 메이저처럼 `prometheus321` 폴더를 만들고 위 절차를 따릅니다.
 - **같은 버전의 재빌드** (spec·my.cnf 수정): Release 번호를 올리는 것은 사람이 판단합니다.
 - **Windows 배포물** (`dist/windows/`): 수동으로 만들고 `publish-s3.sh windows <저장소 ID>`로 S3 `windows/<저장소 ID>/`에 올립니다.
   - MSI(datadog-agent7, mongosh2, mongodb-tools100): `fetch-msi.ps1`가 Authenticode 서명 검증을 쓰므로 Windows PC에서 실행합니다.
+  - windows-exporter0(MSI), sql-exporter0(zip): `packages/prometheus/windows/fetch-windows.ps1`. 릴리스의 sha256sums.txt 로 검증하고 MSI 제품 정보를 Windows COM 으로 읽으므로 역시 Windows PC에서 실행합니다.
   - *top 도구 zip: `windows/build-pytool.sh`는 bash라 이 서버에서도 실행할 수 있지만 아직 일일 자동화에 넣지 않았습니다.

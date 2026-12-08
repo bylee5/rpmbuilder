@@ -1,0 +1,20 @@
+# node_exporter.service : node-exporter 패키지가 설치 (옵션은 /etc/node-exporter/node-exporter.env)
+[Unit]
+Description=Prometheus Node Exporter
+Documentation=https://github.com/prometheus/node_exporter
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=node_exporter
+Group=node_exporter
+EnvironmentFile=-/etc/node-exporter/node-exporter.env
+ExecStart=/opt/node-exporter/node_exporter $OPTIONS
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target

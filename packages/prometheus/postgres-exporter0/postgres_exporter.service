@@ -1,0 +1,22 @@
+# postgres_exporter.service : postgres-exporter 패키지가 설치
+#   접속 주소·옵션: /etc/postgres-exporter/postgres-exporter.env
+[Unit]
+Description=Prometheus PostgreSQL Exporter
+Documentation=https://github.com/prometheus-community/postgres_exporter
+Wants=network-online.target
+After=network-online.target postgresql.service
+
+[Service]
+Type=simple
+User=postgres_exporter
+Group=postgres_exporter
+EnvironmentFile=-/etc/postgres-exporter/postgres-exporter.env
+ExecStart=/opt/postgres-exporter/postgres_exporter $OPTIONS
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=full
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target
