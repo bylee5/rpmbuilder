@@ -32,8 +32,8 @@ mysql:
       verify: "MD5 + GPG", notes: "9.7 LTS. mysql84 와 같은 구성 (9.7.4.1 같은 긴급 수정 릴리스 있음). 감사 플러그인 server_audit 포함 (mysql84 와 같은 방식)" }
   - { package: mysql,                repo: mysql2610,  status: done, source_type: tarball, vendor: Oracle,  page: https://dev.mysql.com/downloads/mysql/,
       verify: "MD5 + GPG", notes: "9.7 이후 연.월 버전 체계(26.7, 26.10). 26.0 은 없음" }
-  - { package: mysql-shell,          repo: mysqlsh84,  status: todo, source_type: tarball, vendor: Oracle,  page: https://dev.mysql.com/downloads/shell/,
-      verify: "MD5 + GPG", notes: "번들 Python 포함, AutoReq 필터 필수" }
+  - { package: mysql-shell,          repo: mysqlsh,    status: done, source_type: tarball, vendor: Oracle,  page: https://dev.mysql.com/downloads/shell/,
+      verify: "없음 (현재 빌드에서 자동 검증 안 함)", notes: "메이저 고정 없이 항상 최신 Shell 하나 (최신 Shell 이 8.0 이상 서버 모두 지원 → 8.4·9.7 공용). 버전 목록은 GitHub 태그(mysql/mysql-shell). /opt/mysql-shell, /usr/local/bin/mysqlsh. 번들 OpenSSL·Python 3.13 은 AutoReq 에서 제외, .pyc 는 빌드 때 미리 생성. 긴급 수정 릴리스(26.10.0.1)는 --version 에 앞 세 자리만 표시" }
   - { package: mysql-router,         repo: mysql-router84, status: todo, source_type: tarball, vendor: Oracle, page: https://dev.mysql.com/downloads/router/,
       verify: "MD5 + GPG", notes: "InnoDB Cluster/ReplicaSet 사용 시" }
   - { package: gh-ost,               repo: gh-ost,     status: todo, source_type: go-bin,  vendor: GitHub,  page: https://github.com/github/gh-ost/releases,
