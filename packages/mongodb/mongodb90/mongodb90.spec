@@ -8,7 +8,8 @@
 # 구성 (서버당 MongoDB 하나, 버전 하나)
 #   바이너리 : /opt/mongodb                (경로에 버전 없음, 업그레이드 시 제자리 교체)
 #   명령어   : /usr/local/bin/mongod, mongos  (패키지가 링크를 직접 소유)
-#   설정     : /etc/mongodb/mongod.conf     (수정해도 업데이트 시 보존)
+#   설정     : /etc/mongodb/mongod.conf     (업데이트 시 항상 보존, 새 기본값은 .rpmnew)
+#   복제 키  : /etc/mongodb/keyfile          (첫 설치 시 서버마다 임의 생성, 패키지 소유 아님)
 #   데이터   : /data/mongodb/{data,logs}    (최초 설치 시 생성)
 #   서비스   : mongod.service
 #   셸       : 포함하지 않음 (mongosh 는 별도 패키지)
@@ -16,12 +17,15 @@
 # 설치 후 사용 순서:
 #   yum install mongodb
 #   vi /etc/mongodb/mongod.conf     (bindIp, replSetName 등 확인)
+#   (복제 멤버는 첫 멤버의 /etc/mongodb/keyfile 을 복사해 모두 같은 키 사용)
 #   systemctl enable --now mongod   (데이터 파일은 첫 기동 시 자동 생성)
-#   mongosh                          (같은 서버에서 접속 → 첫 관리자 계정 생성)
+#   mongosh                          (같은 서버에서 접속 → replica set 초기화 → 첫 관리자 계정 생성)
+#     rs.initiate({_id: "rs0", members: [{_id: 0, host: "<서버 IP>:27017"}]})
 #     use admin
 #     db.createUser({user: "admin", pwd: passwordPrompt(), roles: ["root"]})
-#   인증이 켜져 있으므로(security.authorization) 계정을 만들기 전에는
-#   서버 안에서(localhost) 접속한 경우에만 첫 계정을 만들 수 있다 (localhost exception).
+#   기본 설정은 replica set(replSetName rs0) + keyFile + 인증이다. 1대만 써도 rs.initiate 전에는 쓰기 불가.
+#   인증이 켜져 있으므로 계정을 만들기 전에는 서버 안에서(localhost) 접속한 경우에만
+#   rs.initiate 와 첫 계정 생성이 가능하다 (localhost exception).
 #
 # 업그레이드:
 #   같은 메이저(9.0.7 → 9.0.8)   : yum update mongodb 후 systemctl restart mongod
@@ -76,6 +80,8 @@ Source2:        mongod.conf
 ExclusiveArch:  x86_64 aarch64
 
 Requires(pre):  shadow-utils
+Requires(post): coreutils
+Requires(posttrans): coreutils
 
 %description
 MongoDB Community Server %{mongo_ver}, repackaged from the vendor tarball
@@ -131,6 +137,13 @@ if [ $1 -gt 1 ]; then
   done
 fi
 
+# 업데이트 시 mongod.conf 는 운영자가 고치지 않았더라도 그대로 둔다 (%%posttrans 에서 되돌림).
+# 기본값이 바뀌어(예: 단독 → replica set) 재시작만으로 운영 서버 동작이 달라지는 것을 막는다.
+if [ $1 -gt 1 ] && [ -f %{_sysconfdir}/mongodb/mongod.conf ]; then
+  install -d -m 0700 %{_localstatedir}/lib/rpm-state/mongodb
+  cp -p %{_sysconfdir}/mongodb/mongod.conf %{_localstatedir}/lib/rpm-state/mongodb/mongod.conf.keep
+fi
+
 getent group  mongodb >/dev/null || groupadd -r mongodb
 getent passwd mongodb >/dev/null || \
   useradd -r -g mongodb -d /var/lib/mongodb -M -s /sbin/nologin mongodb
@@ -146,8 +159,29 @@ if [ $1 -eq 1 ]; then
     [ -d /data/mongodb/$d ] || install -d -o mongodb -g mongodb -m 0750 /data/mongodb/$d
   done
 fi
+# 복제 멤버 인증 키 (mongod.conf 의 security.keyFile). 없을 때만 만든다 → 업데이트·재설치 때 바뀌지 않음.
+# 756바이트 난수의 base64 = 1008자 (MongoDB 허용: base64 문자 6~1024자)
+if [ ! -e %{_sysconfdir}/mongodb/keyfile ]; then
+  ( umask 077; head -c 756 /dev/urandom | base64 -w 0 > %{_sysconfdir}/mongodb/keyfile )
+  chown mongodb:mongodb %{_sysconfdir}/mongodb/keyfile
+  chmod 0400 %{_sysconfdir}/mongodb/keyfile
+fi
 systemctl daemon-reload >/dev/null 2>&1 || :
 # 주의: 실행 중인 서버를 재시작하지 않는다. 업그레이드 후 재시작은 운영 절차로 수행.
+
+%posttrans
+# 업데이트 전 mongod.conf 복원 (%%pre 에서 저장). 새 기본값이 설치됐으면 .rpmnew 로 옮긴다.
+keep=%{_localstatedir}/lib/rpm-state/mongodb/mongod.conf.keep
+conf=%{_sysconfdir}/mongodb/mongod.conf
+if [ -f "$keep" ]; then
+  if [ "$(md5sum < "$keep")" != "$(md5sum < "$conf" 2>/dev/null)" ]; then
+    [ -f "$conf" ] && mv -f "$conf" "$conf.rpmnew"
+    mv -f "$keep" "$conf"
+    echo "mongodb: 기존 $conf 를 유지했습니다. 새 기본 설정은 $conf.rpmnew 를 참고하세요."
+  fi
+  rm -f "$keep"
+  rmdir %{_localstatedir}/lib/rpm-state/mongodb 2>/dev/null || :
+fi
 
 %preun
 # 패키지 완전 삭제 시: 서버를 정상 종료하고 자동 기동 해제 (업그레이드 시에는 아무것도 하지 않음)

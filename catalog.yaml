@@ -59,7 +59,7 @@ percona:
 
 mongodb:
   - { package: mongodb,              repo: mongodb83,  status: done, source_type: tarball, vendor: MongoDB, page: https://www.mongodb.com/try/download/community,
-      verify: "sha256(.sha256 파일)", notes: "generic 빌드 없음: OS별 tarball(amazon2023 / rhel93). mongod·mongos 만 포함(mongosh 별도), authorization enabled" }
+      verify: "sha256(.sha256 파일)", notes: "generic 빌드 없음: OS별 tarball(amazon2023 / rhel93). mongod·mongos 만 포함(mongosh 별도). 기본 설정: replica set(rs0) + keyFile(첫 설치 시 /etc/mongodb/keyfile 생성) + authorization. 업데이트 시 mongod.conf 는 고치지 않았어도 유지(새 기본값 .rpmnew)" }
   - { package: mongodb,              repo: mongodb90,  status: done, source_type: tarball, vendor: MongoDB, page: https://www.mongodb.com/try/download/community,
       verify: "sha256(.sha256 파일)", notes: "mongodb83 과 같은 구성. 업그레이드 테스트에서 FCV 확인" }
   - { package: mongosh,              repo: mongosh2,   status: done, source_type: tarball, vendor: MongoDB, page: https://www.mongodb.com/try/download/shell,
