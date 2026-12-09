@@ -8,6 +8,8 @@
 #   auto/publish-s3.sh bootstrap <저장소 ID> [폴더] 폴더(기본 dist/<os>/<저장소 ID>)의 RPM 중
 #                                                  S3 에 없는 것만 서명해서 올림 (처음 한 번 수동으로)
 #   auto/publish-s3.sh repofile <저장소 ID>         .repo 파일만 다시 올림
+#   auto/publish-s3.sh release [저장소 ID...]       저장소 등록 패키지 dba-release 를 만들어 올림
+#                                                  (기본: S3 에 있는 저장소 전부. 새 저장소를 올린 뒤 실행)
 #   auto/publish-s3.sh windows <저장소 ID> [폴더]   Windows 배포물(dist/windows/<저장소 ID>: MSI 또는 zip)을
 #                                                  s3://<버킷>/windows/<저장소 ID>/ 에 올림 (아래 참고)
 #
@@ -22,6 +24,7 @@
 # S3 구조:  s3://<버킷>/yum/<os>/<arch>/<저장소 ID>/   RPM + repodata/
 #           s3://<버킷>/keys/RPM-GPG-KEY-DBA
 #           s3://<버킷>/repos/<저장소 ID>.repo
+#           s3://<버킷>/repos/dba-release.rpm   최신 dba-release (서버: dnf install <BASE_URL>/repos/dba-release.rpm)
 # 설정: /etc/dba-repo/auto.conf (auto/auto.conf.example 참고)
 # =============================================================================
 set -euo pipefail
@@ -184,12 +187,36 @@ case "$cmd" in
     dir="${2:-$ROOT_DIR/dist/$TARGET_OS/$1}"
     shopt -s nullglob; rpms=("$dir"/*.rpm); shopt -u nullglob
     [ "${#rpms[@]}" -gt 0 ] || die "RPM 없음: $dir"
-    publish "$1" skip "${rpms[@]}" ;;
+    publish "$1" skip "${rpms[@]}"
+    [ "$1" = dba-release ] || log "새 저장소라면 dba-release 도 갱신: $0 release" ;;
   repofile)
     [ $# -ge 1 ] || die "사용법: $0 repofile <저장소 ID>"
     upload_repofile "$1" ;;
   windows)
     [ $# -ge 1 ] || die "사용법: $0 windows <저장소 ID> [폴더]"
     publish_windows "$1" "${2:-$ROOT_DIR/dist/windows/$1}" ;;
-  *) sed -n '3,20p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+  release)
+    # 대상: 지정한 저장소, 없으면 S3 에서 repodata/repomd.xml 이 있는 저장소 전부
+    if [ $# -gt 0 ]; then repos=("$@"); else
+      repos=()
+      for r in $(aws s3 ls "$S3_YUM/" | awk '$1=="PRE" {sub("/$","",$2); print $2}'); do
+        [ "$r" = dba-release ] && continue
+        s3_exists "yum/$TARGET_OS/$ARCH/$r/repodata/repomd.xml" && repos+=("$r")
+      done
+    fi
+    [ "${#repos[@]}" -gt 0 ] || die "S3 에 저장소가 없습니다: $S3_YUM/"
+    # 버전 = 오늘 날짜, 같은 날 다시 만들면 Release +1
+    ver="$(date +%Y%m%d)"; rel=1
+    while s3_exists "yum/$TARGET_OS/$ARCH/dba-release/dba-release-$ver-$rel.DBA.noarch.rpm"; do rel=$((rel+1)); done
+    key="$(mktemp)"; gpg --export --armor "$GPG_NAME" > "$key"
+    [ -s "$key" ] || die "공개키 없음: $GPG_NAME (auto/gpg-init.sh 먼저 실행)"
+    log "dba-release $ver-$rel: 저장소 ${#repos[@]}개"
+    rpm="$(KEY_FILE="$key" APP_VER="$ver" REL="$rel" OUT_DIR="$STATE_DIR/release-build"            bash "$AUTO_DIR/build-release.sh" "${repos[@]}" | tail -1)"
+    rm -f "$key"
+    [ -f "$rpm" ] || die "dba-release 빌드 실패"
+    publish dba-release fail "$rpm"
+    # 버전 없는 고정 주소 (처음 설치용)
+    aws s3 cp "$MIRROR_DIR/dba-release/$(basename "$rpm")" "s3://$BUCKET/repos/dba-release.rpm"       --only-show-errors --cache-control no-cache --content-type application/x-rpm
+    log "설치: dnf install $BASE_URL/repos/dba-release.rpm" ;;
+  *) sed -n '3,22p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac

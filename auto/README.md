@@ -17,6 +17,7 @@ s3://dba-repo/
 ├── yum/al2023/x86_64/<저장소 ID>/   *.rpm + repodata/ (repomd.xml.asc 포함)
 ├── keys/RPM-GPG-KEY-DBA            공개키
 ├── repos/<저장소 ID>.repo           클라이언트용 .repo
+├── repos/dba-release.rpm           저장소 등록 패키지 (모든 .repo + 공개키, 최신본)
 └── windows/<저장소 ID>/              Windows 배포물: MSI 또는 zip + SHA256SUMS + LATEST + 설치 스크립트
 ```
 
@@ -27,7 +28,8 @@ s3://dba-repo/
 | `run-daily.sh` | 타이머가 실행: 보류 확인 → git pull → 확인 → (publish) 배포 → 알림 |
 | `check-updates.sh` | 벤더 최신 vs S3 최신 비교 (`lib/versions.sh` 사용) |
 | `release.sh <저장소> <버전>` | 빌드 · 검사 · 배포 하나 |
-| `publish-s3.sh` | 서명 · 업로드 (`key`, `push`, `bootstrap`, `repofile`) |
+| `publish-s3.sh` | 서명 · 업로드 (`key`, `push`, `bootstrap`, `repofile`, `release`, `windows`) |
+| `build-release.sh <저장소>...` | 저장소 등록 패키지 dba-release 빌드 (`publish-s3.sh release` 가 호출) |
 | `gpg-init.sh` | 서명 키 생성 (처음 한 번) |
 | `dba-repo-auto.{service,timer}` | systemd 유닛 |
 
@@ -55,6 +57,8 @@ bash auto/publish-s3.sh key
 # 5) 첫 업로드: 지금 RPM 을 한 번 수동으로 (저장소마다)
 #    (dist/ 를 이 서버로 옮겼거나 여기서 빌드한 경우)
 bash auto/publish-s3.sh bootstrap mysql84
+#    저장소를 다 올린 뒤 저장소 등록 패키지(dba-release) 생성·업로드
+bash auto/publish-s3.sh release
 
 # 6) 타이머 (처음 며칠은 MODE=notify 로 감지만 확인한 뒤 MODE=publish 로 변경)
 cp auto/dba-repo-auto.service auto/dba-repo-auto.timer /etc/systemd/system/
@@ -77,9 +81,28 @@ systemctl start dba-repo-auto        # 바로 한 번 실행
 | 확인만 | `bash auto/check-updates.sh [저장소 ID]` |
 | 특정 버전 배포 | `bash auto/release.sh mysql84 8.4.14` (같은 버전 재빌드: `... 8.4.13.1 5`, Release 지정) |
 | Windows 배포물 올리기 | `bash auto/publish-s3.sh windows <저장소 ID>` (`dist/windows/<저장소 ID>`, 설치 스크립트 포함) |
+| 새 저장소를 올린 뒤 dba-release 갱신 | `bash auto/publish-s3.sh release` (S3 의 저장소 전부, 버전 = 날짜) |
 | spec·설정 수정 후 재배포 (Release 올림) | 수동: `REL=N bash build-rpm.sh ...` → `publish-s3.sh push <저장소> <rpm>` |
 
 ## 클라이언트
+
+저장소 등록 패키지 하나로 모든 저장소와 공개키를 등록합니다 (권장).
+
+```bash
+dnf install -y https://dba-repo.s3.<리전>.amazonaws.com/repos/dba-release.rpm
+dnf install node-exporter                      # 도구·익스포터 저장소는 켜져 있음
+dnf config-manager --set-enabled mysql84       # 같은 패키지를 주는 저장소는 꺼져 있어 하나만 켬
+dnf install mysql
+```
+
+- 꺼져 있는 저장소: 같은 패키지 이름을 주는 저장소가 여럿인 경우 (mysql84·mysql97·mysql2610 → `mysql`,
+  mongodb83·mongodb90 → `mongodb`). 모두 켜 두면 dnf 가 가장 높은 메이저를 골라 의도하지 않은 업그레이드가 일어나기 때문입니다.
+- `.repo` 는 noreplace 설정 파일이라 켜고 끈 상태는 `dnf update dba-release` 후에도 유지됩니다.
+  새 저장소가 생기면 `dnf update dba-release` 로 받습니다.
+- 이미 curl 로 받은 `<저장소 ID>.repo` 가 있으면 `.rpmorig` 로 보관하고 새 파일로 바꾸며, 켜짐/꺼짐은 기존 값을 따릅니다.
+- `dnf config-manager` 는 `dnf-plugins-core` 패키지에 있습니다.
+
+저장소 하나만 쓸 때는 `.repo` 파일만 받아도 됩니다.
 
 ```bash
 curl -o /etc/yum.repos.d/mysql84.repo https://dba-repo.s3.<리전>.amazonaws.com/repos/mysql84.repo

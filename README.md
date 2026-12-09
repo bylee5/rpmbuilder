@@ -32,6 +32,7 @@ rpmbuilder/
 │  ├─ prometheus/ common/  node-exporter1/  mysqld-exporter0/  postgres-exporter0/  mongodb-exporter0/
 │  │              sql-exporter0/  prometheus313/  alertmanager0/  windows/ (windows_exporter MSI, sql_exporter zip)
 │  ├─ grafana/    grafana13/
+│  ├─ release/    dba-release/ (저장소 등록 패키지: .repo 전부 + 공개키, auto/build-release.sh 로 빌드)
 │  └─ datadog/    datadog-agent7/  windows/ (Windows MSI 미러/설치 스크립트)
 ├─ sources/                내려받은 원본 (자동, 커밋하지 않음)
 ├─ dist/                   결과 = S3 에 올릴 내용
