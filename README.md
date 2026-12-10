@@ -29,6 +29,7 @@ rpmbuilder/
 │  ├─ mongodb/    common/  mongodb83/  mongodb90/  mongosh2/  mongodb-tools100/  mongodbtop0/  windows/ (mongosh·tools MSI)
 │  ├─ mssql/      mssqltop0/
 │  ├─ postgresql/ postgresql19/  postgresqltop0/
+│  ├─ clickhouse/ clickhouse268/ (26.8 LTS, 서버+클라이언트 한 패키지)
 │  ├─ prometheus/ common/  node-exporter1/  mysqld-exporter0/  postgres-exporter0/  mongodb-exporter0/
 │  │              sql-exporter0/  prometheus313/  alertmanager0/  windows/ (windows_exporter MSI, sql_exporter zip)
 │  ├─ grafana/    grafana13/

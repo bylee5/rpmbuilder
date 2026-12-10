@@ -1,0 +1,21 @@
+<!-- /etc/clickhouse-server/config.d/dba-paths.xml : 데이터·로그 경로를 /data/clickhouse 로 (clickhouse 패키지)
+     벤더 config.xml 의 /var/lib/clickhouse, /var/log/clickhouse-server 를 덮어씀.
+     수정해도 패키지 업데이트 시 덮어쓰지 않음. 운영 설정은 이 폴더에 파일을 따로 추가할 것. -->
+<clickhouse>
+    <logger>
+        <log>/data/clickhouse/logs/clickhouse-server.log</log>
+        <errorlog>/data/clickhouse/logs/clickhouse-server.err.log</errorlog>
+    </logger>
+    <path>/data/clickhouse/data/</path>
+    <tmp_path>/data/clickhouse/tmp/</tmp_path>
+    <user_files_path>/data/clickhouse/user_files/</user_files_path>
+    <format_schema_path>/data/clickhouse/format_schemas/</format_schema_path>
+    <user_scripts_path>/data/clickhouse/user_scripts/</user_scripts_path>
+    <custom_cached_disks_base_directory>/data/clickhouse/caches/</custom_cached_disks_base_directory>
+    <user_directories>
+        <local_directory>
+            <!-- CREATE USER 로 만든 사용자·권한 -->
+            <path>/data/clickhouse/access/</path>
+        </local_directory>
+    </user_directories>
+</clickhouse>

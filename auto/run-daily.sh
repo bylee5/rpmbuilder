@@ -42,6 +42,7 @@ while IFS=$'\t' read -r st repo pkg cv cr nv why; do
              else updates+=("$repo $nv 1"); lines+=("• $repo: $pkg $cv → *$nv*"); fi ;;
     rebuild) if held "$repo"; then lines+=("• $repo: $pkg $cv-$cr → *$cv-$nv* 재빌드 ($why) (보류)")
              else updates+=("$repo $cv $nv"); lines+=("• $repo: $pkg $cv-$cr → *$cv-$nv* 재빌드 ($why)"); fi ;;
+    wait)    log "$repo: $pkg $cv → $nv 대기 (배포 간격, $why 이후 배포)" ;;   # 매일 알리지 않음
     empty)   lines+=("• $repo: S3 에 없음 (벤더 최신 $nv) → publish-s3.sh bootstrap 필요") ;;
     error)   lines+=("• $repo: :warning: $nv") ;;
   esac

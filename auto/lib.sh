@@ -76,6 +76,16 @@ s3_list() {  # s3_list <저장소 ID> : S3 저장소의 RPM 파일 이름
 latest_in_s3() {  # latest_in_s3 <저장소 ID> <PKG> → "버전 Release번호" (없으면 빈 값)
   s3_list "$1" | rpm_versions "$2" | tail -1
 }
+# S3 에 RPM 을 올린 시각 (epoch 초, 여러 아키텍처면 가장 늦은 것). 없으면 빈 값
+s3_uploaded() {  # s3_uploaded <저장소 ID> <PKG> <버전> <Release번호>
+  local d t f last=""
+  while read -r d t _ f; do
+    [[ "$f" == "$2-$3-$4."*.rpm ]] || continue
+    t="$(date -d "$d $t" +%s 2>/dev/null)" || continue
+    [ -z "$last" ] || [ "$t" -gt "$last" ] && last="$t"
+  done < <(aws s3 ls "$S3_YUM/$1/" 2>/dev/null)
+  echo "$last"
+}
 
 # S3 저장소의 RPM 이 제공(Provides)하는 기능의 버전. RPM 을 받지 않고 repodata 의 primary.xml 에서 읽음
 #   s3_provides <저장소 ID> <PKG> <버전> <Release번호> <Provides 이름>  → 버전 (없으면 빈 값)

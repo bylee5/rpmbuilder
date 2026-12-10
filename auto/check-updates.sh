@@ -9,6 +9,9 @@
 #   rebuild <저장소 ID>  <PKG>  <S3 최신 버전>  <S3 Release>  <새 Release>  <사유>
 #           MySQL 버전은 그대로인데 함께 빌드하는 구성 요소(test-env.sh 의 list_components,
 #           예: 감사 플러그인)의 최신 릴리스가 S3 최신 RPM 에 든 것(Provides)과 다름 → 같은 버전을 Release+1 로
+#   wait    <저장소 ID>  <PKG>  <S3 최신 버전>  <S3 Release>  <새 버전>  <배포 가능 날짜>
+#           새 버전이 있지만 test-env.sh 의 MIN_INTERVAL_DAYS 일이 지나지 않음 (S3 최신 RPM 업로드 시각 기준)
+#           예: clickhouse268 (패치가 거의 매일 나와 30일 간격으로만 배포)
 #   same    <저장소 ID>  <PKG>  <S3 최신 버전>  <S3 Release>  -  -
 #   empty   <저장소 ID>  <PKG>  -  -  <벤더 최신>  -       S3 에 아직 없음 → publish-s3.sh bootstrap 필요
 #   error   <저장소 ID>  -  -  -  <사유>  -# 벤더 버전은 정식 버전만 (rc, beta 제외). 메이저가 바뀌는 새 버전은 대상이 아님 (VER_PREFIX 고정).
@@ -32,6 +35,14 @@ for repo in "${repos[@]}"; do
     fi
     read -r cv cr <<<"$cur"
     if [ "$up" != "$cv" ] && [ "$(printf '%s\n%s\n' "$cv" "$up" | sort -V | tail -1)" = "$up" ]; then
+      # 배포 간격: S3 최신 RPM 을 올린 지 MIN_INTERVAL_DAYS 일이 지나지 않았으면 기다림
+      if [ -n "${MIN_INTERVAL_DAYS:-}" ]; then
+        last="$(s3_uploaded "$repo" "$PKG" "$cv" "$cr")"
+        if [ -n "$last" ] && [ "$(date +%s)" -lt $(( last + MIN_INTERVAL_DAYS * 86400 )) ]; then
+          printf 'wait\t%s\t%s\t%s\t%s\t%s\t%s\n' "$repo" "$PKG" "$cv" "$cr" "$up" \
+            "$(date -d "@$(( last + MIN_INTERVAL_DAYS * 86400 ))" '+%F %H:%M')"; exit 0
+        fi
+      fi
       # 새 버전: 빌드할 때 구성 요소도 최신 릴리스로 들어감 (test-env.sh 의 build_defines)
       printf 'update\t%s\t%s\t%s\t%s\t%s\t-\n' "$repo" "$PKG" "$cv" "$cr" "$up"; exit 0
     fi

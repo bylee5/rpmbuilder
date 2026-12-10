@@ -6,6 +6,8 @@
    함께 빌드하는 구성 요소(mysql 감사 플러그인 `server_audit`)는 항상 GitHub 최신 릴리스로 빌드합니다.
    MySQL 버전이 그대로여도, S3 최신 RPM 에 든 플러그인(Provides `mysql-server-audit`)이 최신 릴리스보다 낮으면
    같은 버전을 Release+1 로 다시 빌드·검사·배포합니다.
+   패치가 매우 잦은 저장소는 test-env.sh 의 `MIN_INTERVAL_DAYS` 로 배포 간격을 둡니다 (clickhouse268: 30일).
+   S3 최신 RPM 을 올린 지 그 일수가 지나지 않았으면 `wait` 로 기록만 하고(Slack 알림 없음), 지난 뒤 그날의 최신 패치를 배포합니다.
 2. 새 버전이 있으면 Release 1로 빌드한 뒤, S3에 있는 이전 버전을 설치하고 새 버전으로 업데이트하는 검사를 합니다 (`release.sh` → `test-rpm.sh`).
 3. 검사를 통과하면 RPM에 서명하고 S3(prod)에 올립니다 (`publish-s3.sh`).
 4. 결과를 Slack으로 알립니다.
@@ -115,6 +117,7 @@ dnf install mysql            # 처음 설치 시 공개키 확인 후 가져옴 
   - spec 폴더를 만들고 검사합니다.
   - `bootstrap`으로 첫 업로드를 합니다.
   - `targets.conf`에 추가합니다.
+- **ClickHouse 다음 LTS**: clickhouse268 은 26.8.x 만 따라갑니다. 다음 LTS(3월·8월 출시, 예: 27.3)가 나오면 `clickhouse273` 폴더를 만들고 위 절차를 따릅니다.
 - **Prometheus 다음 LTS**: prometheus313 은 3.13.x 만 따라갑니다. 다음 LTS(예: 3.21)가 나오면 새 메이저처럼 `prometheus321` 폴더를 만들고 위 절차를 따릅니다.
 - **같은 버전의 재빌드** (spec·my.cnf 수정): Release 번호를 올리는 것은 사람이 판단합니다.
 - **Windows 배포물** (`dist/windows/`): 수동으로 만들고 `publish-s3.sh windows <저장소 ID>`로 S3 `windows/<저장소 ID>/`에 올립니다.

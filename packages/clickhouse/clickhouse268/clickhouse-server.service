@@ -1,0 +1,30 @@
+# clickhouse-server.service : clickhouse 패키지가 설치 (벤더 유닛 기준, 경로만 /opt/clickhouse 로)
+#   설정: /etc/clickhouse-server (config.d/, users.d/), 데이터·로그: /data/clickhouse
+[Unit]
+Description=ClickHouse Server (analytic DBMS for big data)
+Requires=network-online.target
+# 시간 동기화가 끝난 뒤 시작 (벤더 권장)
+After=time-sync.target network-online.target
+Wants=time-sync.target
+
+[Service]
+Type=notify
+User=clickhouse
+Group=clickhouse
+Restart=always
+RestartSec=30
+# 종료는 ClickHouse 설정(shutdown_wait_unfinished*)으로 제어: systemd 가 강제 종료하지 않음
+TimeoutStopSec=infinity
+# 감시(watchdog) 프로세스가 신호를 전달하지 않음 (systemd 가 cgroup 전체에 보냄)
+Environment=CLICKHOUSE_WATCHDOG_NO_FORWARD=1
+# 첫 기동·업그레이드 후 기동이 오래 걸릴 수 있음
+TimeoutStartSec=0
+RuntimeDirectory=clickhouse-server
+ExecStart=/opt/clickhouse/bin/clickhouse-server --config=/etc/clickhouse-server/config.xml --pid-file=/run/clickhouse-server/clickhouse-server.pid
+LimitCORE=infinity
+LimitNOFILE=500000
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_IPC_LOCK CAP_SYS_NICE CAP_NET_BIND_SERVICE
+AmbientCapabilities=CAP_NET_ADMIN CAP_IPC_LOCK CAP_SYS_NICE CAP_NET_BIND_SERVICE
+
+[Install]
+WantedBy=multi-user.target

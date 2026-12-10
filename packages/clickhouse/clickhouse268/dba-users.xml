@@ -1,0 +1,15 @@
+<!-- /etc/clickhouse-server/users.d/dba-users.xml : default 사용자 접속 제한 (clickhouse 패키지)
+     벤더 users.xml 의 default 사용자는 비밀번호가 비어 있고 모든 주소(::/0)에서 접속을 허용한다.
+     listen_host 를 열어도 비밀번호 없는 default 로 원격 접속할 수 없도록 로컬로만 제한한다.
+     비밀번호는 패키지에 넣지 않음: users.d/default-password.xml 을 서버에서 만들 것 (spec 주석 참고).
+     원격 접속용 사용자는 CREATE USER ... HOST IP '10.0.0.0/8' 등으로 따로 만든다. -->
+<clickhouse>
+    <users>
+        <default>
+            <networks replace="replace">
+                <ip>::1</ip>
+                <ip>127.0.0.1</ip>
+            </networks>
+        </default>
+    </users>
+</clickhouse>
