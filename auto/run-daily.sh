@@ -8,6 +8,7 @@
 #   4) MODE=notify  → 결과만 Slack 으로
 #      MODE=publish → 새 버전마다 release.sh (빌드·검사·서명·S3 업로드), 결과를 Slack 으로
 #                     같은 버전이라도 함께 빌드하는 구성 요소(감사 플러그인)가 새로 나왔으면 Release+1 로 재빌드·배포
+#   5) 현황 페이지 갱신 (status-page.sh → <BASE_URL>/status/index.html, 배포 기록은 $STATE_DIR/history.tsv)
 #   한 저장소가 실패해도 나머지는 계속 진행. 로그: $LOG_DIR/<날짜>/
 # =============================================================================
 set -uo pipefail
@@ -22,6 +23,7 @@ HOST="$(hostname -s)"
 
 if [ -e "$HOLD_FILE" ]; then
   notify ":double_vertical_bar: [dba-repo] 자동 배포 보류 중 ($HOLD_FILE 있음, $HOST)"
+  bash "$AUTO_DIR/status-page.sh" >"$DAY_LOG/status-page.log" 2>&1 || true   # 보류 표시 (마지막 확인 결과로)
   exit 0
 fi
 
@@ -63,16 +65,24 @@ if [ "$MODE" = publish ]; then
     if bash "$AUTO_DIR/release.sh" "$repo" "$nv" "$nrel" >"$lf" 2>&1; then
       result="$(grep -Eo 'PASS [0-9]+ / FAIL [0-9]+' "$lf" | tail -1)"
       extra="$(grep -Eo '구성 요소: .*' "$lf" | tail -1)"
+      # 배포 기록 (현황 페이지): 시각 저장소 버전 Release 결과 검사 분
+      printf '%s\t%s\t%s\t%s\tok\t%s\t%s\n' "$(date +%s)" "$repo" "$nv" "$nrel" "$result" "$(( ($(date +%s)-start)/60 ))" >> "$STATE_DIR/history.tsv"
       notify ":white_check_mark: [dba-repo] $repo $nv-$nrel 배포 완료 (검사 ${result:-?}, $(( ($(date +%s)-start)/60 ))분)${extra:+
 $extra}
 dnf 반영: 최대 1시간 (metadata_expire)"
     else
+      printf '%s\t%s\t%s\t%s\tfail\t%s\t%s\n' "$(date +%s)" "$repo" "$nv" "$nrel" \
+        "$(grep -Eo 'PASS [0-9]+ / FAIL [0-9]+' "$lf" | tail -1)" "$(( ($(date +%s)-start)/60 ))" >> "$STATE_DIR/history.tsv"
       notify ":x: [dba-repo] $repo $nv-$nrel 배포 실패 — S3 는 바뀌지 않음. 로그: $HOST:$lf
 \`\`\`$(grep -E '\[FAIL\]|\[오류\]|error|Error' "$lf" | tail -15)\`\`\`"
     fi
     docker ps -aq --filter 'name=^rpmtest-' | xargs -r docker rm -f >/dev/null 2>&1 || true
   done
 fi
+
+# 현황 페이지 (<BASE_URL>/status/index.html). 실패해도 배포 결과에는 영향 없음
+bash "$AUTO_DIR/status-page.sh" "$DAY_LOG/check.tsv" >"$DAY_LOG/status-page.log" 2>&1 \
+  || notify ":warning: [dba-repo] 현황 페이지 갱신 실패 — 로그: $HOST:$DAY_LOG/status-page.log"
 
 # 정리: 오래된 원본 tarball, 로그
 find "$ROOT_DIR/sources" -maxdepth 1 -type f -mtime +"${SOURCES_KEEP_DAYS:-7}" -delete 2>/dev/null || true

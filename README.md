@@ -6,6 +6,13 @@
 사내 패키지 규칙: 제품 이름 그대로(`mysql`, `mongodb` ...), `Epoch: 2`, `Release: N.DBA`,
 `/opt/<제품>` 설치 + `/usr/local/bin` 링크, 설정은 `/etc/<제품>/` (noreplace), 데이터는 `/data/<제품>/`.
 
+## 현황 페이지
+
+매일 자동 확인이 끝나면 저장소 현황을 HTML 한 장으로 만들어 S3 에 올린다 → `<BASE_URL>/status/index.html`
+(읽기 전용, 저장소와 같은 접근 범위. 만드는 법은 [auto/README.md](auto/README.md#현황-페이지)).
+
+![현황 페이지 (예시 데이터)](docs/images/status-page.png)
+
 ## 폴더 구조
 
 ```
@@ -21,6 +28,7 @@ rpmbuilder/
 ├─ dev.ps1                 Windows(Docker Desktop)에서 위 스크립트 실행
 ├─ dev/Dockerfile          dev.ps1 이 쓰는 개발 환경 이미지
 ├─ catalog.yaml            대상 제품 목록과 원본 정보
+├─ docs/images/            README 그림 (현황 페이지 화면)
 ├─ packages/
 │  ├─ <제품>/
 │  │  ├─ common/           같은 제품의 공통 파일 (서비스, 설정, 검사 스크립트)

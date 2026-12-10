@@ -20,6 +20,7 @@ s3://dba-repo/
 ├── keys/RPM-GPG-KEY-DBA            공개키
 ├── repos/<저장소 ID>.repo           클라이언트용 .repo
 ├── repos/dba-release.rpm           저장소 등록 패키지 (모든 .repo + 공개키, 최신본)
+├── status/index.html               현황 페이지 (매일 갱신, 읽기 전용)
 └── windows/<저장소 ID>/              Windows 배포물: MSI 또는 zip + SHA256SUMS + LATEST + 설치 스크립트
 ```
 
@@ -33,6 +34,7 @@ s3://dba-repo/
 | `publish-s3.sh` | 서명 · 업로드 (`key`, `push`, `bootstrap`, `repofile`, `release`, `windows`) |
 | `build-release.sh <저장소>...` | 저장소 등록 패키지 dba-release 빌드 (`publish-s3.sh release` 가 호출) |
 | `gpg-init.sh` | 서명 키 생성 (처음 한 번) |
+| `status-page.sh` | 현황 페이지 데이터 수집 → `status-render.py` 로 HTML → S3 `status/index.html` |
 | `dba-repo-auto.{service,timer}` | systemd 유닛 |
 
 ## 서버 준비 (처음 한 번, root)
@@ -70,7 +72,7 @@ systemctl start dba-repo-auto        # 바로 한 번 실행
 
 **IAM 역할 권한** (버킷 `dba-repo`):
 - `s3:ListBucket`
-- `s3:GetObject`, `s3:PutObject`: `yum/*`, `keys/*`, `repos/*`, `windows/*`
+- `s3:GetObject`, `s3:PutObject`: `yum/*`, `keys/*`, `repos/*`, `windows/*`, `status/*`
 - `s3:DeleteObject`: `yum/*/repodata/*` (옛 메타데이터 정리용)
 
 ## 운영
@@ -110,6 +112,29 @@ dnf install mysql
 curl -o /etc/yum.repos.d/mysql84.repo https://dba-repo.s3.<리전>.amazonaws.com/repos/mysql84.repo
 dnf install mysql            # 처음 설치 시 공개키 확인 후 가져옴 (gpgcheck=1)
 ```
+
+## 현황 페이지
+
+`run-daily.sh` 가 매일 마지막에 `status-page.sh` 를 실행해 `<BASE_URL>/status/index.html` 을 갱신합니다 (전체 보류 중에도 보류 표시로 갱신).
+
+- 내용: 저장소별 S3 최신 버전·올린 날짜·벤더 최신·상태(최신 / 새 버전 / 대기 / 보류 / 오류 / 수동), 보관 버전 수와 용량,
+  dba-release 기본 켜짐/꺼짐, Windows 배포물, 최근 배포 기록(`$STATE_DIR/history.tsv`), 설치 방법
+- 데이터: 그날의 `check.tsv`, S3 목록, hold 파일, 배포 기록. 서버 이름·로그 내용·비밀값은 넣지 않습니다 (저장소와 같은 범위로 공개되므로)
+- 외부 CSS·JS·글꼴을 쓰지 않아 사내망·VPC 엔드포인트로만 열어도 그대로 보입니다
+- 손으로 갱신: `bash auto/status-page.sh` (벤더 확인은 다시 하지 않고 가장 최근 결과 사용), 올리지 않고 만들기만: `NO_UPLOAD=1`
+- 화면만 고칠 때: `python3 -I auto/status-render.py <데이터 폴더> out.html` (데이터 형식은 파일 머리 주석)
+
+**관리 사이트를 따로 두지 않는 이유** (2026-12 결정)
+
+웹에서 빌드·배포·보류를 조작하는 관리 사이트 대신, 읽기 전용 현황 페이지만 둡니다.
+
+- 웹에서 배포하려면 사이트가 서명 키와 S3 쓰기 권한을 써야 합니다. 서명 키가 있는 서버에 로그인·권한·감사 기록이 필요한
+  웹 서비스를 붙이면, 그것이 뚫렸을 때 모든 서버에 임의 패키지를 배포할 수 있게 됩니다.
+- 사람이 하는 조작(새 메이저 추가, `bootstrap`/`release`, hold)은 드물고 대부분 코드 작업입니다. 일상 배포는 타이머가 합니다.
+- 부족했던 것은 조작이 아니라 한눈에 보기(어느 저장소가 뒤처졌는지, 대기·보류 중인지, 다른 팀이 볼 설치 방법)였습니다.
+- 다시 검토할 때: 여러 팀이 패키지 추가·배포를 요청하고 승인하는 절차가 필요하거나, DBA 가 아닌 사람이 보류·되돌리기를 해야 할 때.
+  그때도 먼저 GitHub PR + Actions 수동 실행(승인자 지정)으로 요청·승인을 대신하는 방법을 검토합니다
+  (이력이 git 에 남고 서명 키는 빌드 서버에만 있음).
 
 ## 자동으로 하지 않는 것
 
