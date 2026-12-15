@@ -111,6 +111,23 @@ check_audit() {
   run "mysql -e 'SET GLOBAL server_audit_logging = $AUDIT_ON'"   # my.cnf 값으로 되돌림
 }
 
+# 버퍼 풀·redo 로그 자동 계산 (my.cnf 의 innodb_dedicated_server = ON). 설정이 없는 이전 릴리스는 검사하지 않음
+#   컨테이너는 호스트(Docker VM)의 메모리·CPU 를 그대로 보므로 정확한 값 대신 범위로 확인
+check_auto_sizing() {
+  grep -qE '^innodb_dedicated_server[[:space:]]*=[[:space:]]*ON' /etc/mysql/my.cnf \
+    || { echo "    (이 릴리스는 innodb_dedicated_server 설정 없음: 검사 생략)"; return 0; }
+  local mem; mem=$(awk '/MemTotal/ {print $2*1024}' /proc/meminfo)
+  check "innodb_dedicated_server = ON"     "mysql -N -e 'SELECT @@innodb_dedicated_server' | grep -qx 1"
+  check "my.cnf 에 버퍼 풀·redo 직접 지정 없음" \
+    "! grep -qE '^innodb_(buffer_pool_size|redo_log_capacity|log_file_size)[[:space:]]*=' /etc/mysql/my.cnf"
+  check "버퍼 풀 자동 계산 (메모리의 40~80%)" \
+    "mysql -N -e 'SELECT @@innodb_buffer_pool_size' | awk -v m=$mem '{exit !(\$1 >= m*0.4 && \$1 <= m*0.8)}'"
+  check "redo 로그 자동 계산 (기본 100MB 아님, 1GB 이상)" \
+    "mysql -N -e 'SELECT @@innodb_redo_log_capacity' | awk '{exit !(\$1 >= 1073741824)}'"
+  check "자동 계산이 무시되지 않음 (에러 로그에 ignored 경고 없음)" "! grep -q 'innodb_dedicated_server is ignored' $ERRLOG"
+  run "mysql -N -e \"SELECT CONCAT('    메모리 ', ROUND($mem/1024/1024/1024,1), 'G, CPU $(nproc) → 버퍼 풀 ', ROUND(@@innodb_buffer_pool_size/1024/1024/1024,2), 'G, redo ', @@innodb_redo_log_capacity DIV 1048576, 'M')\""
+}
+
 # ---------- 7) 초기화 / 기동 / 데이터 저장 ----------
 log "7) 첫 기동: 자동 초기화 ($OLD_VER)"
 check "기동 전 datadir 비어 있음" "[ -z \"\$(ls -A /data/mysql/data)\" ]"
@@ -132,6 +149,7 @@ if start_mysqld; then
     "mysql -N -e 'SELECT @@lower_case_table_names' | grep -qx '${LCTN:-0}'"
   check "innodb_page_size = 16384"   "mysql -N -e 'SELECT @@innodb_page_size' | grep -qx 16384"
   check_jemalloc_run
+  check_auto_sizing
   check_audit
   run "mysql -uroot -e \"CREATE DATABASE pkgtest; CREATE TABLE pkgtest.t (v VARCHAR(20)); INSERT INTO pkgtest.t VALUES ('$OLD_VER');\""
   stop_mysqld
@@ -166,6 +184,7 @@ if start_mysqld; then
   check "업데이트 전 데이터 유지"          "mysql -uroot -N -e 'SELECT v FROM pkgtest.t' | grep -qx '$OLD_VER'"
   check "재기동 시 다시 초기화하지 않음"   "[ \$(grep -c 'temporary password' $ERRLOG) -eq 1 ]"
   check_jemalloc_run
+  check_auto_sizing
   check_audit
   stop_mysqld
 else
