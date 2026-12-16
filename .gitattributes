@@ -9,6 +9,11 @@
 *.ini      text eol=lf
 *.yaml     text eol=lf
 *.md       text eol=lf
+*.env      text eol=lf
+*.xml      text eol=lf
+*.py       text eol=lf
 Dockerfile text eol=lf
+.gitattributes text eol=lf
+.gitignore text eol=lf
 # PowerShell 스크립트는 UTF-8 BOM 포함 (Windows PowerShell 5.1 호환)
 *.ps1      text eol=lf

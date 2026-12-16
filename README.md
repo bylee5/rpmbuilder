@@ -82,6 +82,12 @@ $env:SKIP_BUILD='1'; .\dev.ps1 sh test-rpm.sh mysql84   # 빌드 생략, 저장�
 - 같은 버전을 다시 빌드할 때는 Release 를 올린다: `REL=2` / `--define "rel 2"`.
   이미 저장소에 있는 버전-릴리스는 build-rpm.sh 가 덮어쓰지 않는다.
 
+## 리눅스 서버 설치/업데이트
+
+저장소 등록 패키지(dba-release)로 등록한 뒤 `dnf install` / `dnf update` 한다 → [auto/README.md](auto/README.md#클라이언트).
+S3 에 접속할 수 없는 서버(인터넷·S3 VPC 엔드포인트 없음)는 RPM 을 복사해 `localinstall` 한다
+→ [S3 에 접속할 수 없는 서버](auto/README.md#s3-에-접속할-수-없는-서버).
+
 ## Windows 서버 설치/업데이트
 
 S3 의 `windows/<저장소 ID>/` 에서 받아 SHA256(와 datadog·MongoDB MSI 는 벤더 코드 서명)을 확인한 뒤 설치한다. 업데이트는 같은 명령을 다시 실행.

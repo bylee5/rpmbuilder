@@ -105,6 +105,8 @@ dnf install mysql
   새 저장소가 생기면 `dnf update dba-release` 로 받습니다.
 - 이미 curl 로 받은 `<저장소 ID>.repo` 가 있으면 `.rpmorig` 로 보관하고 새 파일로 바꾸며, 켜짐/꺼짐은 기존 값을 따릅니다.
 - `dnf config-manager` 는 `dnf-plugins-core` 패키지에 있습니다.
+- 저장소는 x86_64 만 있으므로 ARM(aarch64, Graviton) 서버에는 dba-release 가 설치되지 않고 중단됩니다.
+  설치되면 켜진 `.repo` 가 없는 `aarch64` 주소를 가리켜 그 서버의 dnf 명령이 모두 실패하기 때문입니다.
 
 저장소 하나만 쓸 때는 `.repo` 파일만 받아도 됩니다.
 
@@ -112,6 +114,43 @@ dnf install mysql
 curl -o /etc/yum.repos.d/mysql84.repo https://dba-repo.s3.<리전>.amazonaws.com/repos/mysql84.repo
 dnf install mysql            # 처음 설치 시 공개키 확인 후 가져옴 (gpgcheck=1)
 ```
+
+### S3 에 접속할 수 없는 서버
+
+인터넷(NAT)도 S3 VPC 엔드포인트도 없는 서버는 S3 에 있는 AL2023 공식 저장소와 이 저장소 모두에 접속하지 못합니다.
+이때 나타나는 증상은 다음과 같습니다.
+
+- `dnf install`/`update` 가 `Curl error (28): Timeout was reached ... s3...amazonaws.com` 으로 실패합니다.
+- 설치가 끝난 뒤(`Verifying` 다음)에도 30초쯤 멈췄다가 아래 메시지를 냅니다. 설치는 이미 끝난 상태입니다.
+  ```
+  Error encountered while trying to retrieve release update information: ... releasemd.xml
+  ```
+
+**근본 해결**: VPC 에 S3 게이트웨이 엔드포인트를 붙입니다 (같은 리전 S3 만 열림, 추가 비용 없음).
+버킷 정책은 그 엔드포인트(`aws:SourceVpce`)에서 오는 요청을 허용해야 합니다.
+
+**당장 설치해야 할 때**: 접속되는 곳에서 RPM 과 공개키를 받아 서버로 복사한 뒤 `localinstall` 합니다.
+업데이트도 새 RPM 으로 같은 명령을 실행하면 됩니다. 설정 파일 처리(noreplace)는 저장소로 설치할 때와 같습니다.
+
+```bash
+# 접속되는 곳에서 받기 (파일 이름은 S3 의 yum/al2023/x86_64/<저장소 ID>/ 에서 확인)
+curl -O https://dba-repo.s3.<리전>.amazonaws.com/keys/RPM-GPG-KEY-DBA
+curl -O https://dba-repo.s3.<리전>.amazonaws.com/yum/al2023/x86_64/mysql84/mysql-8.4.13.1-7.DBA.x86_64.rpm
+
+# 서버에서: 서명 확인 → 저장소 접속 없이 설치
+rpm --import RPM-GPG-KEY-DBA
+rpm -K mysql-*.rpm                         # "digests signatures OK" 가 아니면 설치하지 말 것
+dnf --disablerepo='*' --disableplugin=release-notification localinstall ./mysql-*.rpm
+```
+
+- `dnf localinstall` 은 기본 설정(`localpkg_gpgcheck=0`)에서 로컬 RPM 서명을 확인하지 않으므로 `rpm -K` 를 먼저 실행합니다.
+- `--disablerepo='*'` 상태에서는 서버에 없는 OS 패키지가 필요하면 의존성 오류가 납니다. 그 RPM 도 함께 복사해 같은 명령에 넣습니다.
+- 릴리스 확인 플러그인을 계속 끄려면 `/etc/dnf/plugins/release-notification.conf` 의 `[Main]` 아래에 `enabled=0` 을 넣습니다.
+  `dnf -v check-update 2>&1 | grep -i 'Loaded plugins'` 목록에 `release-notification` 이 없으면 꺼진 것입니다.
+- 처음 설치할 때 아래 메시지가 나올 수 있습니다. `useradd` 가 SSSD 캐시를 비우지 못했다는 OS 쪽 경고이고, 서비스 계정(mysql 등)은 정상적으로 만들어집니다 (`id mysql` 로 확인).
+  ```
+  [sss_cache] [sysdb_domain_cache_connect] (0x0010): DB version too old [0.22], expected [0.23] ...
+  ```
 
 ## 현황 페이지
 
