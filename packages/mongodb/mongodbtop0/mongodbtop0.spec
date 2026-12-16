@@ -19,12 +19,12 @@
 #   휠은 아래 sha256 으로 검증한다. 버전을 바꿀 때는 PyPI 의 sha256 도 같이 바꾼다.
 #
 # 빌드:
-#   sh build-rpm.sh packages/mongodb/mongodbtop0/mongodbtop0.spec al2023                               → 0.1.0-1.DBA
+#   sh build-rpm.sh packages/mongodb/mongodbtop0/mongodbtop0.spec al2023                               → 0.1.1-1.DBA
 #   sh build-rpm.sh packages/mongodb/mongodbtop0/mongodbtop0.spec al2023 --define "mtop_ver 0.1.0"     → 0.1.0-1.DBA
 #
 # Release 규칙: 새 버전은 1부터, 같은 버전에서 패키지 내용(휠 버전 포함)이 바뀌면 1씩 증가
 
-%{!?mtop_ver:%global mtop_ver 0.1.0}
+%{!?mtop_ver:%global mtop_ver 0.1.1}
 %{!?rel:%global rel 1}
 %global major      0
 %global prefix_dir /opt/mongodbtop
