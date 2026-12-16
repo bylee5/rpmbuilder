@@ -48,6 +48,8 @@
 %global data_dir   /data/clickhouse
 %global svc        clickhouse-server
 %global svc_user   clickhouse
+# build-rpm.sh 가 tgz 3개를 벤더가 올린 <URL>.sha512 와 비교 (불일치면 빌드 중단)
+%global source_checksum sha512
 # 실행 파일 하나를 이 이름들로 링크 (Keeper 관련 이름은 제외)
 %global tools      clickhouse-server clickhouse-client clickhouse-local clickhouse-format clickhouse-compressor clickhouse-benchmark clickhouse-obfuscator clickhouse-extract-from-config clickhouse-chdig ch chl chc chdig
 

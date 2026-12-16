@@ -220,16 +220,49 @@ mapfile -t SRC_LIST < <(rpmspec -P "$SPEC" "$@" 2>/dev/null \
                         | awk 'tolower($1) ~ /^(source|patch)[0-9]*:$/ {print $2}')
 [ ${#SRC_LIST[@]} -gt 0 ] || die "spec에서 Source를 읽지 못했습니다. 'rpmspec -P $SPEC' 로 확인하세요."
 
+# 체크섬 검증 (선택): spec 에 "%global source_checksum sha512" 처럼 적으면
+#   URL Source 마다 벤더가 함께 올린 "<URL>.sha512" 를 받아 비교한다 (원본 보관소에 <파일>.sha512 로 보관).
+#   보관한 파일도 매번 다시 비교하므로, 받다가 깨진 파일이 보관소에 남아 있어도 빌드 전에 걸러진다.
+SRC_CHECKSUM="$(sed -n 's/^%global[[:space:]]\{1,\}source_checksum[[:space:]]\{1,\}\([a-z0-9]*\).*/\1/p' "$SPEC" | head -1)"
+case "$SRC_CHECKSUM" in
+  ''|md5|sha1|sha256|sha512) ;;
+  *) die "지원하지 않는 source_checksum: $SRC_CHECKSUM (md5, sha1, sha256, sha512)" ;;
+esac
+# verify_src <검사할 파일> <파일 이름> <URL>  → 일치하면 0
+verify_src() {
+  local file="$1" name="$2" url="$3" sumfile="$SRC_DIR/$2.$SRC_CHECKSUM" want got
+  [ -n "$SRC_CHECKSUM" ] && [[ "$url" =~ ^https?:// ]] || return 0
+  if [ ! -s "$sumfile" ]; then
+    curl -sfL --retry 3 --max-time 60 -o "$sumfile.part" "$url.$SRC_CHECKSUM" \
+      || { rm -f "$sumfile.part"; die "체크섬 파일을 받지 못했습니다: $url.$SRC_CHECKSUM"; }
+    mv -f "$sumfile.part" "$sumfile"
+  fi
+  want="$(awk 'NR==1 {print tolower($1)}' "$sumfile")"
+  got="$("${SRC_CHECKSUM}sum" "$file" | awk '{print $1}')"
+  [[ "$want" =~ ^[0-9a-f]{32,128}$ ]] || die "체크섬 파일 형식이 올바르지 않습니다: $sumfile"
+  if [ "$want" = "$got" ]; then
+    ok "$name ${SRC_CHECKSUM} 일치"
+  else
+    printf '\033[1;31m    %s %s 불일치\n      기대: %s\n      실제: %s\033[0m\n' "$name" "$SRC_CHECKSUM" "$want" "$got" >&2
+    return 1
+  fi
+}
+
 for src in "${SRC_LIST[@]}"; do
   name="$(basename "$src")"
   if [ -f "$TOPDIR/SOURCES/$name" ]; then
     ok "$name (spec 디렉터리)"
   elif [ -f "$SRC_DIR/$name" ]; then
+    verify_src "$SRC_DIR/$name" "$name" "$src" \
+      || die "원본 보관소의 $name 이 벤더 체크섬과 다릅니다.
+       → $SRC_DIR/$name 과 $SRC_DIR/$name.$SRC_CHECKSUM 을 지우고 다시 실행하면 새로 받습니다."
     cp -f "$SRC_DIR/$name" "$TOPDIR/SOURCES/"
     ok "$name (원본 보관소)"
   elif [[ "$src" =~ ^(https?|ftp):// ]]; then
     echo "    다운로드: $src"
     if curl -fL --retry 3 --progress-bar -o "$SRC_DIR/$name.part" "$src"; then
+      verify_src "$SRC_DIR/$name.part" "$name" "$src" \
+        || { rm -f "$SRC_DIR/$name.part"; die "다운로드한 $name 이 벤더 체크섬과 다릅니다 (받은 파일은 지움). 잠시 뒤 다시 실행하세요."; }
       mv -f "$SRC_DIR/$name.part" "$SRC_DIR/$name"
       cp -f "$SRC_DIR/$name" "$TOPDIR/SOURCES/"
       ok "$name (다운로드, $(du -h "$SRC_DIR/$name" | cut -f1))"
