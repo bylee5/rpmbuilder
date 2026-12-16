@@ -9,6 +9,7 @@
 # 환경변수 (기본값은 /etc/dba-repo/auto.conf, auto/lib.sh):
 #   BASE_URL   클라이언트가 읽는 저장소 주소 (.repo 의 baseurl)
 #   TARGET_OS  al2023
+#   ARCH       S3 저장소의 아키텍처 (기본 x86_64). 이 밖의 서버에는 dba-release 가 설치되지 않음
 #   KEY_FILE   서명 공개키 파일. 없으면 gpg --export "$GPG_NAME" 으로 만든다.
 #   APP_VER    패키지 버전 (기본: 오늘 날짜 YYYYMMDD)
 #   REL        Release (기본 1)
@@ -64,5 +65,6 @@ log "저장소 ${#repos[@]}개 (꺼짐: $(awk '$2==0{printf "%s ",$1}' "$work/re
 # ---------- 빌드 ----------
 rm -rf "$OUT_DIR"; mkdir -p "$OUT_DIR"
 SRC_DIR="$work" OUT_DIR="$OUT_DIR" bash "$ROOT_DIR/build-rpm.sh" "$SPEC" "$TARGET_OS" \
-  --define "app_ver $APP_VER" --define "rel $REL" --define "target_os $TARGET_OS" --define "base_url ${BASE_URL%/}" >&2
+  --define "app_ver $APP_VER" --define "rel $REL" --define "target_os $TARGET_OS" --define "base_url ${BASE_URL%/}" \
+  --define "repo_arches $ARCH" >&2
 ls "$OUT_DIR"/dba-release-*.noarch.rpm

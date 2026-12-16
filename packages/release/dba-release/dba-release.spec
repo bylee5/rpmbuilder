@@ -9,6 +9,9 @@
 #   /etc/yum.repos.d/<저장소 ID>.repo        저장소마다 하나 (S3 에 있는 저장소 전부)
 #   /etc/pki/rpm-gpg/RPM-GPG-KEY-DBA         패키지 서명 공개키 (gpgkey=file://...)
 #   baseurl 은 $basearch 를 쓰므로 OS 아키텍처에 맞는 저장소를 봄
+#   S3 에 저장소가 있는 아키텍처(repo_arches, 기본 x86_64)가 아닌 서버에는 설치하지 않음 (%pre 에서 중단):
+#   없는 aarch64 저장소를 켜 두면 skip_if_unavailable=False(기본값) 때문에 그 서버의 dnf 명령이 전부 실패한다.
+#   ARM 저장소를 만들면 build-release.sh 가 넘기는 ARCH 에 aarch64 를 더한다.
 #
 # 켜짐/꺼짐 규칙
 #   같은 패키지 이름을 주는 저장소가 여럿이면(mysql84·mysql97·mysql2610 → mysql,
@@ -30,6 +33,8 @@
 %{!?app_ver:%global app_ver 1}
 %{!?rel:%global rel 1}
 %{!?target_os:%global target_os al2023}
+# S3 에 저장소가 있는 아키텍처 (공백으로 구분). 이 밖의 서버에는 설치하지 않음
+%{!?repo_arches:%global repo_arches x86_64}
 %{!?base_url:%global base_url %{error:base_url 이 필요합니다: --define "base_url https://<버킷>.s3.<리전>.amazonaws.com"}}
 %global repo_dir   %{_sysconfdir}/yum.repos.d
 %global key_file   %{_sysconfdir}/pki/rpm-gpg/RPM-GPG-KEY-DBA
@@ -81,6 +86,16 @@ while read -r id en pkg; do
   echo "%config(noreplace) %{repo_dir}/$id.repo" >> repofiles.list
 done < %{SOURCE1}
 [ -s repofiles.list ] || { echo "repos.list 에 저장소가 없습니다"; exit 1; }
+
+%pre
+# 저장소가 없는 아키텍처(예: ARM)에 설치하면 켜진 .repo 가 없는 주소를 가리켜 dnf 전체가 실패하므로 여기서 중단
+arch="$(uname -m)"
+case " %{repo_arches} " in
+  *" $arch "*) ;;
+  *) echo "dba-release: $arch 용 DBA 저장소가 없어 설치하지 않습니다 (지원: %{repo_arches})." >&2
+     echo "            설치하면 이 서버의 dnf 명령이 모두 실패합니다. DBA 팀에 문의하세요." >&2
+     exit 1 ;;
+esac
 
 %post
 # curl 로 받아 쓰던 같은 이름의 .repo 가 있으면 rpm 은 그 파일을 두고 새 파일을 .rpmnew 로 설치한다.
