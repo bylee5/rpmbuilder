@@ -232,4 +232,4 @@ yum install postgresql
 - **Windows 배포물** (`dist/windows/`): 수동으로 만들고 `publish-s3.sh windows <저장소 ID>`로 S3 `windows/<저장소 ID>/`에 올립니다.
   - MSI(datadog-agent7, mongosh2, mongodb-tools100): `fetch-msi.ps1`가 Authenticode 서명 검증을 쓰므로 Windows PC에서 실행합니다.
   - windows-exporter0(MSI), sql-exporter0(zip): `packages/prometheus/windows/fetch-windows.ps1`. 릴리스의 sha256sums.txt 로 검증하고 MSI 제품 정보를 Windows COM 으로 읽으므로 역시 Windows PC에서 실행합니다.
-  - *top 도구 MSI(mysqltop0, postgresqltop0, mongodbtop0, mssqltop0): `windows/fetch-dbtop.ps1`. 코드 서명이 없어 릴리스의 SHA256SUMS 로 검증하고 MSI 제품 정보를 Windows COM 으로 읽으므로 Windows PC에서 실행합니다.
+  - *top 도구 MSI(mysqltop0, postgresqltop0, mongodbtop0, mssqltop0, oracletop0): `windows/fetch-dbtop.ps1`. 코드 서명이 없어 릴리스의 SHA256SUMS 로 검증하고 MSI 제품 정보를 Windows COM 으로 읽으므로 Windows PC에서 실행합니다.

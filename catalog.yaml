@@ -111,6 +111,18 @@ mssql:
   - { package: sql-exporter,         repo: windows/sql-exporter0, status: done, source_type: winbin, vendor: burningalchemist, page: https://github.com/burningalchemist/sql_exporter/releases,
       verify: "릴리스 sha256sums.txt", notes: "Windows 공식 zip 이름만 정리(sql-exporter-<버전>-x86_64.zip). 설치 스크립트가 버전별 폴더(C:\\Program Files\\DBA\\sql_exporter\\<버전>)에 풀고 서비스 sql_exporter 등록, 설정 C:\\ProgramData\\DBA\\sql_exporter(관리자·SYSTEM 만 읽기). packages/prometheus/windows/fetch-windows.ps1, install-sql-exporter.ps1" }
 
+oracle:
+  - { package: oracletop,            repo: oracletop0, status: done, source_type: go-bin, vendor: bylee5, page: https://github.com/bylee5/dbtop/releases,
+      verify: "릴리스 SHA256SUMS (spec %prep)", notes: "Oracle Database 19c 이상(CDB/PDB) 실시간 TUI 모니터 (dbtop 0.3.0 부터, Go 정적 실행 파일, Oracle Client 불필요). 원본 dbtop-<버전>-linux-<CPU>.tar.gz 에서 oracletop 만 담음. 설정 /etc/oracletop/oracletop.ini (~/.oracletop.ini 우선). 검사는 Oracle 23ai Free 컨테이너" }
+  - { package: oracletop,            repo: windows/oracletop0, status: done, source_type: msi, vendor: bylee5, page: https://github.com/bylee5/dbtop/releases,
+      verify: "릴리스 SHA256SUMS + MSI 제품 정보 (코드 서명 없음)", notes: "Windows 용 dbtop MSI. 이름만 정리(oracletop-<버전>-x86_64.msi). C:\\Program Files\\oracletop 에 설치, MSI 가 PATH 추가 (windows/fetch-dbtop.ps1 → windows/install-dbtop.ps1)" }
+
+dba:
+  - { package: dba-agent,            repo: dba-agent1, status: done, source_type: go-bin, vendor: bylee5, page: https://github.com/bylee5/dbaagent/releases,
+      verify: "릴리스 <tar>.sha256 (build-rpm.sh source_checksum)", notes: "DB 서버마다 설치하는 운영 자동화 에이전트 (Go 정적 실행 파일). 원본 spec 은 dbaagent 저장소 packaging/, 여기서는 최초 설치 시 부팅 자동 기동(enable)만 추가. 설정 /etc/dba-agent/agent.yaml(0600, 토큰 5줄은 dbactl agent token 출력), 상태 /var/lib/dba-agent. 업데이트 시 실행 중이면 재시작. 1.0.0 은 저장소 ID(dba-agent0)가 달라 넣지 않음" }
+  - { package: dba-controller,       repo: dba-controller1, status: done, source_type: go-bin, vendor: bylee5, page: https://github.com/bylee5/dbaagent/releases,
+      verify: "릴리스 <tar>.sha256 (build-rpm.sh source_checksum)", notes: "관리 서버용 dba-controller + dbactl. 사용자 dba-controller, 그룹 dba-operators(소켓 사용 권한). 설정 /etc/dba-controller/controller.yaml(root:dba-controller 0640, 메타데이터 DB 는 MySQL), master key /etc/dba-controller/keys/ 는 패키지 삭제 후에도 남김. 최초 설치 시 enable 만 하고 기동은 설정 후 운영자가" }
+
 clickhouse:
   - { package: clickhouse,           repo: clickhouse268, status: done, source_type: tarball, vendor: ClickHouse, page: https://github.com/ClickHouse/ClickHouse/releases,
       verify: "릴리스 .sha512 (현재 빌드에서 자동 검증 안 함)", notes: "LTS 줄만 따라감(26.8). 공식 tgz(common-static·server·client)를 서버+클라이언트 한 패키지로, Keeper 제외. /opt/clickhouse(실행 파일 하나 + 이름별 링크), 설정 /etc/clickhouse-server(벤더 config.xml·users.xml + config.d/dba-paths.xml, users.d/dba-users.xml: default 사용자는 로컬 접속만), 데이터 /data/clickhouse, 서비스 clickhouse-server(9000/8123). 비밀번호는 패키지에 넣지 않음. 패치가 거의 매일 나와 마지막 배포 후 30일이 지나야 배포. 업데이트 시 재시작하지 않음. 다음 LTS 는 새 저장소 폴더" }

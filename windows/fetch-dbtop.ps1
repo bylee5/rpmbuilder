@@ -1,9 +1,9 @@
 ﻿<#
 .SYNOPSIS
-  dbtop(postgresqltop·mssqltop·mysqltop·mongodbtop)의 Windows MSI 를 GitHub 릴리스에서 받아 검증하고 사내 저장소 디렉터리에 넣는다.
+  dbtop(postgresqltop·mssqltop·mysqltop·mongodbtop·oracletop)의 Windows MSI 를 GitHub 릴리스에서 받아 검증하고 사내 저장소 디렉터리에 넣는다.
 
 .DESCRIPTION
-  - 원본: https://github.com/bylee5/dbtop 릴리스의 <도구>-<버전>-x64.msi (네 도구가 같은 버전으로 함께 릴리스)
+  - 원본: https://github.com/bylee5/dbtop 릴리스의 <도구>-<버전>-x64.msi (다섯 도구가 같은 버전으로 함께 릴리스)
   - 버전을 지정하지 않으면 최신 릴리스 하나를 받는다.
   - MSI 에 코드 서명이 없으므로 릴리스의 SHA256SUMS 로 검증하고, MSI 제품 정보(이름·버전·제조사)를 확인한 뒤에만 넣는다.
   - MSI 파일은 바꾸지 않는다. 파일 이름만 사내 규칙으로 정리: mysqltop-0.2.0-x64.msi → mysqltop-0.2.0-x86_64.msi
@@ -15,14 +15,15 @@
     dist/windows/postgresqltop0/  postgresqltop-<버전>-x86_64.msi, ...
     dist/windows/mongodbtop0/     mongodbtop-<버전>-x86_64.msi, ...
     dist/windows/mssqltop0/       mssqltop-<버전>-x86_64.msi, ...
+    dist/windows/oracletop0/      oracletop-<버전>-x86_64.msi, ...
 
 .EXAMPLE
-  .\windows\fetch-dbtop.ps1                     # 네 저장소 모두 최신 릴리스
+  .\windows\fetch-dbtop.ps1                     # 다섯 저장소 모두 최신 릴리스
   .\windows\fetch-dbtop.ps1 mysqltop0           # mysqltop0 만
   .\windows\fetch-dbtop.ps1 all 0.2.0           # 버전 지정
 #>
 param(
-  [ValidateSet('all', 'mysqltop0', 'postgresqltop0', 'mongodbtop0', 'mssqltop0')][string]$Repo = 'all',
+  [ValidateSet('all', 'mysqltop0', 'postgresqltop0', 'mongodbtop0', 'mssqltop0', 'oracletop0')][string]$Repo = 'all',
   [Parameter(ValueFromRemainingArguments = $true)][string[]]$Versions
 )
 $ErrorActionPreference = 'Stop'
@@ -33,7 +34,7 @@ $Root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $Base   = 'https://github.com/bylee5/dbtop/releases/download'
 $Major  = '0'
 $Suffix = '-x86_64.msi'
-$targets = if ($Repo -eq 'all') { @('mysqltop0', 'postgresqltop0', 'mongodbtop0', 'mssqltop0') } else { @($Repo) }
+$targets = if ($Repo -eq 'all') { @('mysqltop0', 'postgresqltop0', 'mongodbtop0', 'mssqltop0', 'oracletop0') } else { @($Repo) }
 
 $want = @($Versions | Where-Object { $_ })
 if ($want.Count -eq 0) {

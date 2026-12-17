@@ -5,7 +5,7 @@
 #   Release  : N.DBA  → build-rpm.sh 가 --define "dist .DBA" 로 지정
 #   저장소   : 메이저 버전별 저장소 ID (mongodbtop0)
 #   원본     : https://github.com/bylee5/dbtop  릴리스의 dbtop-<버전>-linux-<CPU>.tar.gz
-#              (네 도구 postgresqltop·mssqltop·mysqltop·mongodbtop 이 한 묶음. 이 RPM 은 mongodbtop 만 담음)
+#              (다섯 도구 postgresqltop·mssqltop·mysqltop·mongodbtop·oracletop 이 한 묶음. 이 RPM 은 mongodbtop 만 담음)
 #              릴리스의 SHA256SUMS 로 검증한다.
 #   이력     : 0.1.x 는 Python 판(별도 저장소 bylee5/mongodbtop). 0.2.0 부터 Go 판 → yum update 로 그대로 교체됨
 #
@@ -19,12 +19,12 @@
 #   데이터   : 없음
 #
 # 빌드:
-#   sh build-rpm.sh packages/mongodb/mongodbtop0/mongodbtop0.spec al2023                                → 0.2.0-1.DBA
-#   sh build-rpm.sh packages/mongodb/mongodbtop0/mongodbtop0.spec al2023 --define "mtop_ver 0.2.0"     → 0.2.0-1.DBA
+#   sh build-rpm.sh packages/mongodb/mongodbtop0/mongodbtop0.spec al2023                                → 0.3.0-1.DBA
+#   sh build-rpm.sh packages/mongodb/mongodbtop0/mongodbtop0.spec al2023 --define "mtop_ver 0.3.0"     → 0.3.0-1.DBA
 #
 # Release 규칙: 새 버전은 1부터, 같은 버전에서 패키지 내용이 바뀌면 1씩 증가
 
-%{!?mtop_ver:%global mtop_ver 0.2.0}
+%{!?mtop_ver:%global mtop_ver 0.3.0}
 %{!?rel:%global rel 1}
 %global major      0
 %global tool       mongodbtop

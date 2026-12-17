@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-  사내 저장소(S3)에서 dbtop 도구(mysqltop·postgresqltop·mongodbtop·mssqltop) MSI 를 받아 설치/업그레이드한다.
+  사내 저장소(S3)에서 dbtop 도구(mysqltop·postgresqltop·mongodbtop·mssqltop·oracletop) MSI 를 받아 설치/업그레이드한다.
   (Windows 서버에서 관리자 권한으로 실행)
 
 .DESCRIPTION
@@ -15,11 +15,11 @@
 
 .EXAMPLE
   .\install-dbtop.ps1 -Repo mysqltop0 -RepoUrl https://<버킷>.s3.<리전>.amazonaws.com/windows/mysqltop0
-  .\install-dbtop.ps1 -Repo mssqltop0 -RepoUrl ... -Version 0.2.0
+  .\install-dbtop.ps1 -Repo mssqltop0 -RepoUrl ... -Version 0.3.0
   .\install-dbtop.ps1 -Repo mysqltop0 -RepoUrl D:\repo\windows\mysqltop0 -DownloadOnly   # 받기·검증만
 #>
 param(
-  [Parameter(Mandatory = $true)][ValidateSet('mysqltop0', 'postgresqltop0', 'mongodbtop0', 'mssqltop0')][string]$Repo,
+  [Parameter(Mandatory = $true)][ValidateSet('mysqltop0', 'postgresqltop0', 'mongodbtop0', 'mssqltop0', 'oracletop0')][string]$Repo,
   [Parameter(Mandatory = $true)][string]$RepoUrl,       # https 주소 또는 로컬/공유 폴더
   [string]$Version,
   [string]$LogDir = $env:TEMP,

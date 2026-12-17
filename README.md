@@ -36,6 +36,8 @@ rpmbuilder/
 │  ├─ mysql/      common/  mysql84/  mysql97/  mysql2610/  mysqltop0/
 │  ├─ mongodb/    common/  mongodb83/  mongodb90/  mongosh2/  mongodb-tools100/  mongodbtop0/  windows/ (mongosh·tools MSI)
 │  ├─ mssql/      mssqltop0/
+│  ├─ oracle/     oracletop0/
+│  ├─ dba/        dba-agent1/  dba-controller1/ (dbaagent: DB 서버 에이전트, 관리 서버 controller·dbactl)
 │  ├─ postgresql/ postgresql19/  postgresqltop0/
 │  ├─ clickhouse/ clickhouse268/ (26.8 LTS, 서버+클라이언트 한 패키지)
 │  ├─ prometheus/ common/  node-exporter1/  mysqld-exporter0/  postgres-exporter0/  mongodb-exporter0/
@@ -65,7 +67,7 @@ $env:SKIP_BUILD='1'; .\dev.ps1 sh test-rpm.sh mysql84   # 빌드 생략, 저장�
 .\packages\datadog\windows\fetch-msi.ps1         # Windows MSI 최신 2개 받기 + 서명 검증 (datadog-agent7)
 .\packages\mongodb\windows\fetch-msi.ps1         # mongosh2, mongodb-tools100 MSI
 .\packages\prometheus\windows\fetch-windows.ps1  # windows-exporter0 MSI, sql-exporter0 zip (릴리스 sha256sums.txt 로 검증)
-.\windows\fetch-dbtop.ps1                         # *top 도구 4개 MSI (mysqltop0, postgresqltop0, mongodbtop0, mssqltop0)
+.\windows\fetch-dbtop.ps1                         # *top 도구 5개 MSI (mysqltop0, postgresqltop0, mongodbtop0, mssqltop0, oracletop0)
 ```
 
 검사 진행 상황은 `_build/logs/latest.progress` (단계·실패 항목·결과, 한국 시간)를 열어 보면 된다.
@@ -96,7 +98,7 @@ S3 의 `windows/<저장소 ID>/` 에서 받아 SHA256(와 datadog·MongoDB MSI �
 |---|---|---|
 | datadog-agent7 | 공식 MSI | `packages/datadog/windows/install-datadog-agent.ps1 -RepoUrl <주소>` (최초 설치는 API 키 필요) |
 | mongosh2, mongodb-tools100 | 공식 MSI | `packages/mongodb/windows/install-mongodb-msi.ps1 -Repo <저장소 ID> -RepoUrl <주소>` |
-| mysqltop0, postgresqltop0, mongodbtop0, mssqltop0 | dbtop MSI (서명 없음, SHA256 검증) | `windows/install-dbtop.ps1 -Repo <저장소 ID> -RepoUrl <주소>` (예전 Python 판이 있으면 지움) |
+| mysqltop0, postgresqltop0, mongodbtop0, mssqltop0, oracletop0 | dbtop MSI (서명 없음, SHA256 검증) | `windows/install-dbtop.ps1 -Repo <저장소 ID> -RepoUrl <주소>` (예전 Python 판이 있으면 지움) |
 | windows-exporter0 | 공식 MSI | `packages/prometheus/windows/install-windows-exporter.ps1 -RepoUrl <주소> [-Collectors ...] [-Firewall]` (서비스 windows_exporter, 포트 9182) |
 | sql-exporter0 | 공식 zip | `packages/prometheus/windows/install-sql-exporter.ps1 -RepoUrl <주소>` (서비스 sql_exporter, 포트 9399, 설정 `C:\ProgramData\DBA\sql_exporter`) |
 
