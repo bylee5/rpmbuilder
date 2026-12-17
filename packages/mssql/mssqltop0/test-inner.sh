@@ -4,6 +4,16 @@
 #   접속 대상: test-env.sh 의 test_setup 이 띄운 SQL Server (MSSQL_TEST_HOST, MSSQL_TEST_PW)
 #   릴리스가 하나뿐이면 OLD_VER = NEW_VER 이고 업데이트 단계(8)는 생략한다.
 
+# Go 판(0.2.0 이상) 구성 확인. 0.1.x(Python 판)는 업데이트 전 버전으로만 쓰이므로 건너뜀
+is_go() { [ "$(printf '%s\n' 0.2.0 "$1" | sort -V | head -1)" = 0.2.0 ]; }
+check_go_layout() {  # check_go_layout <버전>
+  is_go "$1" || { echo "    ($1 은 Python 판: Go 판 구성 확인 생략)"; return 0; }
+  check "실행 파일 /opt/$PKG/libexec/$PKG"   "[ -x /opt/$PKG/libexec/$PKG ]"
+  check "필요한 패키지 없음 (python·ODBC·libpq)" "rpm -qR $PKG >/tmp/req.out; ! grep -qiE 'python|odbc|libpq' /tmp/req.out"
+  check "Python 판 파일 없음 (/opt/$PKG/lib)" "[ ! -e /opt/$PKG/lib ]"
+  check "서드파티 라이선스 포함"             "[ -s /opt/$PKG/licenses/$PKG-THIRD_PARTY_LICENSES ]"
+}
+
 # ---------- 6) 이전 버전 설치 (ODBC 드라이버 없이) ----------
 log "6) 특정 버전 설치: mssqltop-$OLD_VER"
 run "yum install -y --best 'mssqltop-$OLD_VER-${OLD_REL:-$REL}.*'"
@@ -12,7 +22,7 @@ check "설치 버전 $OLD_VER"                 "rpm -q --qf '%{VERSION}' mssqlto
 check "설치 Release ${OLD_REL:-$REL}"                  "rpm -q --qf '%{RELEASE}' mssqltop | grep -q '^${OLD_REL:-$REL}\.'"
 check "설치 저장소 @$REPO_ID"              "yum list installed mssqltop 2>/dev/null | grep -q '@$REPO_ID'"
 check "Epoch 2"                            "rpm -q --qf '%{EPOCH}' mssqltop | grep -qx 2"
-check "unixODBC 함께 설치됨"               "rpm -q unixODBC"
+check_go_layout "$OLD_VER"
 check "/opt/mssqltop/bin/mssqltop"         "[ -x /opt/mssqltop/bin/mssqltop ]"
 check "/usr/local/bin/mssqltop → /opt/mssqltop/bin/mssqltop" \
   "[ \"\$(readlink -f /usr/local/bin/mssqltop)\" = /opt/mssqltop/bin/mssqltop ]"
@@ -20,20 +30,21 @@ check "mssqltop 이 PATH 에서 실행됨"       "command -v mssqltop | grep -qx
 check "mssqltop --version = $OLD_VER"      "mssqltop --version | grep -qx 'mssqltop $OLD_VER'"
 check "설정 파일 /etc/mssqltop/mssqltop.ini (noreplace)" \
   "rpm -qc mssqltop | grep -qx /etc/mssqltop/mssqltop.ini && [ -f /etc/mssqltop/mssqltop.ini ]"
-check "pyodbc 를 /opt 에서 읽음"           "/usr/bin/python3 -I -c 'import sys; sys.path.insert(0, \"/opt/mssqltop/lib\"); import pyodbc; assert pyodbc.__file__.startswith(\"/opt/mssqltop/lib/\")'"
-# (pipefail: 긴 출력을 grep -q 로 바로 받으면 SIGPIPE 로 실패할 수 있어 파일로 저장 후 확인)
-check "바이트코드 포함 (.pyc)"             "rpm -ql mssqltop >/tmp/ql.out; grep -q '/opt/mssqltop/lib/mssqltop/__pycache__/cli\..*\.pyc$' /tmp/ql.out"
-check "pyodbc 라이브러리 누락 없음 (ldd)"  "! find /opt/mssqltop/lib -name '*.so' -exec ldd {} + | grep -q 'not found'"
-check "시스템 python 에 pyodbc 노출 안 됨" "! /usr/bin/python3 -c 'import pyodbc' 2>/dev/null"
 check "Provides 에 .so 노출 안 됨"         "! rpm -q --provides mssqltop | grep -q '\.so'"
-check "드라이버 없을 때 설치 안내 출력"    "! timeout 60 mssqltop -b -c 1 127.0.0.1 >/tmp/nodrv.out 2>&1; grep -qi 'ODBC Driver' /tmp/nodrv.out"
+if is_go "$OLD_VER"; then
+  check "ODBC 드라이버 없이 실행됨 (Go 판)"  "rpm -q msodbcsql18 >/dev/null 2>&1 && exit 1; mssqltop --version >/dev/null"
+else
+  check "드라이버 없을 때 설치 안내 출력 (Python 판)" "! timeout 60 mssqltop -b -c 1 127.0.0.1 >/tmp/nodrv.out 2>&1; grep -qi 'ODBC Driver' /tmp/nodrv.out"
+fi
 
 # ---------- 7) 실행 (Microsoft ODBC 드라이버 설치 후 SQL Server 접속) ----------
 log "7) 실행 확인 ($OLD_VER)"
-run "curl -sSf -o /etc/yum.repos.d/mssql-release.repo https://packages.microsoft.com/config/rhel/9/prod.repo"
-run "ACCEPT_EULA=Y dnf -y -q install msodbcsql18 >/dev/null"
-check "msodbcsql18 설치됨"                 "rpm -q msodbcsql18"
-check "pyodbc 가 드라이버를 찾음"          "/usr/bin/python3 -I -c 'import sys; sys.path.insert(0, \"/opt/mssqltop/lib\"); import pyodbc; assert any(\"SQL Server\" in d for d in pyodbc.drivers())'"
+# Python 판(0.1.x)만 Microsoft ODBC 드라이버가 필요. Go 판은 드라이버 없이 접속한다
+if ! is_go "$OLD_VER"; then
+  run "curl -sSf -o /etc/yum.repos.d/mssql-release.repo https://packages.microsoft.com/config/rhel/9/prod.repo"
+  run "ACCEPT_EULA=Y dnf -y -q install msodbcsql18 >/dev/null"
+  check "msodbcsql18 설치됨 (Python 판용)"  "rpm -q msodbcsql18"
+fi
 
 export MSSQL_PASSWORD="$MSSQL_TEST_PW"
 SRV="sa@$MSSQL_TEST_HOST"
@@ -75,6 +86,12 @@ else
   run "yum list installed mssqltop 2>/dev/null | grep -E '^mssqltop\.' | sed 's/^/    /'"
   check "설치 버전 $NEW_VER"               "rpm -q --qf '%{VERSION}' mssqltop | grep -qx '$NEW_VER'"
   check "패키지가 하나만 설치됨"           "[ \$(rpm -q mssqltop | wc -l) -eq 1 ]"
+  check_go_layout "$NEW_VER"
+  # Python 판에서 올라온 경우: ODBC 드라이버를 지워도 접속되는지 (Go 판은 드라이버가 필요 없음)
+  if is_go "$NEW_VER" && rpm -q msodbcsql18 >/dev/null 2>&1; then
+    run "dnf -y -q remove msodbcsql18 unixODBC >/dev/null"
+    check "ODBC 드라이버 삭제 후에도 mssqltop 유지" "rpm -q mssqltop"
+  fi
   check "mssqltop --version = $NEW_VER"    "mssqltop --version | grep -qx 'mssqltop $NEW_VER'"
   check "수정한 설정 파일 유지 (noreplace)" "grep -q 'local-test' /etc/mssqltop/mssqltop.ini"
   check "명령어 링크 유지"                 "[ \"\$(readlink -f /usr/local/bin/mssqltop)\" = /opt/mssqltop/bin/mssqltop ]"
@@ -89,4 +106,3 @@ check "/opt/mssqltop 삭제됨"               "[ ! -e /opt/mssqltop ]"
 check "/usr/local/bin/mssqltop 링크 삭제됨" "[ ! -e /usr/local/bin/mssqltop ] && [ ! -L /usr/local/bin/mssqltop ]"
 check "수정한 설정 파일은 .rpmsave 로 보존" "[ -f /etc/mssqltop/mssqltop.ini.rpmsave ]"
 check "사용자 설정 ~/.mssqltop.ini 유지"   "[ -f /home/tester/.mssqltop.ini ]"
-check "ODBC 드라이버는 그대로 (별도 패키지)" "rpm -q msodbcsql18"

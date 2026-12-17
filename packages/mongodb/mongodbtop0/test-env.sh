@@ -9,12 +9,18 @@ VER_PREFIX="$(sed -n 's/^%global[[:space:]]\{1,\}major[[:space:]]\{1,\}//p' "$SP
 MIN_VERSIONS=1
 
 # spec 의 Source0 과 같아야 함
-version_url() { echo "https://github.com/bylee5/mongodbtop/archive/refs/tags/v$1.tar.gz"; }
+version_url() { echo "https://github.com/bylee5/dbtop/releases/download/v$1/dbtop-$1-linux-amd64.tar.gz"; }
 
-# GitHub 태그 목록 (정식 버전 vX.Y.Z 만, 메이저 VER_PREFIX, 낮은 버전 → 높은 버전 순서로 출력)
+# bylee5/dbtop 의 릴리스 태그 (네 도구가 같은 버전으로 함께 릴리스)
+#   정식 버전 vX.Y.Z 만, 메이저 VER_PREFIX, 낮은 버전 → 높은 버전 순서로 출력
+#   GitHub API 는 비인증 호출 횟수 제한이 있어 쓰지 않는다: git 이 있으면 ls-remote, 없으면 릴리스 atom 피드
 list_versions() {
-  curl -sf --max-time 60 "https://api.github.com/repos/bylee5/mongodbtop/tags?per_page=100" \
-    | grep -oE '"name": *"v[0-9]+\.[0-9]+\.[0-9]+"' \
-    | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' \
+  { if command -v git >/dev/null 2>&1; then
+      git ls-remote --tags --refs https://github.com/bylee5/dbtop 2>/dev/null
+    else
+      curl -sf --max-time 60 https://github.com/bylee5/dbtop/releases.atom
+    fi; } \
+    | grep -oE '(refs/tags|releases/tag)/v[0-9]+\.[0-9]+\.[0-9]+\b' \
+    | grep -oE '[0-9]+\.[0-9]+\.[0-9]+$' \
     | grep "^$VER_PREFIX\." | sort -uV
 }

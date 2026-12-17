@@ -6,6 +6,16 @@
 #     - MariaDB   : 이 컨테이너 안에 OS 저장소 패키지로 띄움, 유닉스 소켓 (root, unix_socket 인증)
 #   릴리스가 하나뿐이면 OLD_VER = NEW_VER 이고 업데이트 단계(8)는 생략한다.
 
+# Go 판(0.2.0 이상) 구성 확인. 0.1.x(Python 판)는 업데이트 전 버전으로만 쓰이므로 건너뜀
+is_go() { [ "$(printf '%s\n' 0.2.0 "$1" | sort -V | head -1)" = 0.2.0 ]; }
+check_go_layout() {  # check_go_layout <버전>
+  is_go "$1" || { echo "    ($1 은 Python 판: Go 판 구성 확인 생략)"; return 0; }
+  check "실행 파일 /opt/$PKG/libexec/$PKG"   "[ -x /opt/$PKG/libexec/$PKG ]"
+  check "필요한 패키지 없음 (python·ODBC·libpq)" "rpm -qR $PKG >/tmp/req.out; ! grep -qiE 'python|odbc|libpq' /tmp/req.out"
+  check "Python 판 파일 없음 (/opt/$PKG/lib)" "[ ! -e /opt/$PKG/lib ]"
+  check "서드파티 라이선스 포함"             "[ -s /opt/$PKG/licenses/$PKG-THIRD_PARTY_LICENSES ]"
+}
+
 # ---------- 검사용 서버: MariaDB (OS 저장소, 유닉스 소켓 접속 검사에만 사용) ----------
 log "검사 준비: MariaDB 서버 설치 (OS 저장소)"
 case "$TARGET_OS" in
@@ -30,7 +40,7 @@ check "설치 버전 $OLD_VER"                 "rpm -q --qf '%{VERSION}' mysqlto
 check "설치 Release ${OLD_REL:-$REL}"                  "rpm -q --qf '%{RELEASE}' mysqltop | grep -q '^${OLD_REL:-$REL}\.'"
 check "설치 저장소 @$REPO_ID"              "yum list installed mysqltop 2>/dev/null | grep -q '@$REPO_ID'"
 check "Epoch 2"                            "rpm -q --qf '%{EPOCH}' mysqltop | grep -qx 2"
-check "python3-cryptography 함께 설치됨 (Recommends)" "rpm -q python3-cryptography"
+check_go_layout "$OLD_VER"
 check "/opt/mysqltop/bin/mysqltop"         "[ -x /opt/mysqltop/bin/mysqltop ]"
 check "/usr/local/bin/mysqltop → /opt/mysqltop/bin/mysqltop" \
   "[ \"\$(readlink -f /usr/local/bin/mysqltop)\" = /opt/mysqltop/bin/mysqltop ]"
@@ -38,11 +48,6 @@ check "mysqltop 이 PATH 에서 실행됨"       "command -v mysqltop | grep -qx
 check "mysqltop --version = $OLD_VER"      "mysqltop --version | grep -qx 'mysqltop $OLD_VER'"
 check "설정 파일 /etc/mysqltop/mysqltop.ini (noreplace)" \
   "rpm -qc mysqltop | grep -qx /etc/mysqltop/mysqltop.ini && [ -f /etc/mysqltop/mysqltop.ini ]"
-check "PyMySQL 을 /opt 에서 읽음"          "/usr/bin/python3 -I -c 'import sys; sys.path.insert(0, \"/opt/mysqltop/lib\"); import pymysql; assert pymysql.__file__.startswith(\"/opt/mysqltop/lib/\")'"
-# (pipefail: 긴 출력을 grep -q 로 바로 받으면 SIGPIPE 로 실패할 수 있어 파일로 저장 후 확인)
-check "바이트코드 포함 (.pyc)"             "rpm -ql mysqltop >/tmp/ql.out; grep -q '/opt/mysqltop/lib/mysqltop/__pycache__/cli\..*\.pyc$' /tmp/ql.out"
-check "시스템 python 에 PyMySQL 노출 안 됨" "! /usr/bin/python3 -c 'import pymysql' 2>/dev/null"
-check "Provides 에 python 모듈 노출 안 됨" "! rpm -q --provides mysqltop | grep -qi 'pymysql'"
 
 # ---------- 7) 실행 ----------
 log "7) 실행 확인 ($OLD_VER)"
@@ -92,6 +97,7 @@ else
   run "yum list installed mysqltop 2>/dev/null | grep -E '^mysqltop\.' | sed 's/^/    /'"
   check "설치 버전 $NEW_VER"               "rpm -q --qf '%{VERSION}' mysqltop | grep -qx '$NEW_VER'"
   check "패키지가 하나만 설치됨"           "[ \$(rpm -q mysqltop | wc -l) -eq 1 ]"
+  check_go_layout "$NEW_VER"
   check "mysqltop --version = $NEW_VER"    "mysqltop --version | grep -qx 'mysqltop $NEW_VER'"
   check "수정한 설정 파일 유지 (noreplace)" "grep -q 'local-test' /etc/mysqltop/mysqltop.ini"
   check "명령어 링크 유지"                 "[ \"\$(readlink -f /usr/local/bin/mysqltop)\" = /opt/mysqltop/bin/mysqltop ]"

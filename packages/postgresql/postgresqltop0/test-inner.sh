@@ -3,6 +3,16 @@
 #   사용 가능: run, check, log / OLD_VER, NEW_VER, REPO_ID, REL, PKG, TARGET_OS
 #   릴리스가 하나뿐이면 OLD_VER = NEW_VER 이고 업데이트 단계(8)는 생략한다.
 
+# Go 판(0.2.0 이상) 구성 확인. 0.1.x(Python 판)는 업데이트 전 버전으로만 쓰이므로 건너뜀
+is_go() { [ "$(printf '%s\n' 0.2.0 "$1" | sort -V | head -1)" = 0.2.0 ]; }
+check_go_layout() {  # check_go_layout <버전>
+  is_go "$1" || { echo "    ($1 은 Python 판: Go 판 구성 확인 생략)"; return 0; }
+  check "실행 파일 /opt/$PKG/libexec/$PKG"   "[ -x /opt/$PKG/libexec/$PKG ]"
+  check "필요한 패키지 없음 (python·ODBC·libpq)" "rpm -qR $PKG >/tmp/req.out; ! grep -qiE 'python|odbc|libpq' /tmp/req.out"
+  check "Python 판 파일 없음 (/opt/$PKG/lib)" "[ ! -e /opt/$PKG/lib ]"
+  check "서드파티 라이선스 포함"             "[ -s /opt/$PKG/licenses/$PKG-THIRD_PARTY_LICENSES ]"
+}
+
 # ---------- 검사용 서버: PostgreSQL (OS 저장소, 접속 검사에만 사용) ----------
 log "검사 준비: PostgreSQL 서버 설치 (OS 저장소)"
 case "$TARGET_OS" in
@@ -32,6 +42,7 @@ check "설치 버전 $OLD_VER"                 "rpm -q --qf '%{VERSION}' postgre
 check "설치 Release ${OLD_REL:-$REL}"                  "rpm -q --qf '%{RELEASE}' postgresqltop | grep -q '^${OLD_REL:-$REL}\.'"
 check "설치 저장소 @$REPO_ID"              "yum list installed postgresqltop 2>/dev/null | grep -q '@$REPO_ID'"
 check "Epoch 2"                            "rpm -q --qf '%{EPOCH}' postgresqltop | grep -qx 2"
+check_go_layout "$OLD_VER"
 check "OS 의 libpq 를 요구하지 않음"       "! rpm -q --requires postgresqltop | grep -qi 'libpq'"
 check "/opt/postgresqltop/bin/postgresqltop" "[ -x /opt/postgresqltop/bin/postgresqltop ]"
 check "/usr/local/bin/postgresqltop → /opt/postgresqltop/bin/postgresqltop" \
@@ -40,13 +51,6 @@ check "postgresqltop 이 PATH 에서 실행됨"  "command -v postgresqltop | gre
 check "postgresqltop --version = $OLD_VER" "postgresqltop --version | grep -qx 'postgresqltop $OLD_VER'"
 check "설정 파일 /etc/postgresqltop/postgresqltop.ini (noreplace)" \
   "rpm -qc postgresqltop | grep -qx /etc/postgresqltop/postgresqltop.ini && [ -f /etc/postgresqltop/postgresqltop.ini ]"
-check "psycopg 를 /opt 에서 읽음"          "/usr/bin/python3 -I -c 'import sys; sys.path.insert(0, \"/opt/postgresqltop/lib\"); import psycopg; assert psycopg.__file__.startswith(\"/opt/postgresqltop/lib/\")'"
-check "psycopg binary 구현 사용 (함께 담은 libpq)" \
-  "/usr/bin/python3 -I -c 'import sys; sys.path.insert(0, \"/opt/postgresqltop/lib\"); import psycopg; assert psycopg.pq.__impl__ == \"binary\", psycopg.pq.__impl__'"
-# (pipefail: 긴 출력을 grep -q 로 바로 받으면 SIGPIPE 로 실패할 수 있어 파일로 저장 후 확인)
-check "바이트코드 포함 (.pyc)"             "rpm -ql postgresqltop >/tmp/ql.out; grep -q '/opt/postgresqltop/lib/postgresqltop/__pycache__/cli\..*\.pyc$' /tmp/ql.out"
-check "C 확장 라이브러리 누락 없음 (ldd)"  "! find /opt/postgresqltop/lib -name '*.so*' -type f -exec ldd {} + | grep -q 'not found'"
-check "시스템 python 에 psycopg 노출 안 됨" "! /usr/bin/python3 -c 'import psycopg' 2>/dev/null"
 check "Provides 에 .so 노출 안 됨"         "! rpm -q --provides postgresqltop | grep -q '\.so'"
 
 # ---------- 7) 실행 ----------
@@ -89,6 +93,7 @@ else
   run "yum list installed postgresqltop 2>/dev/null | grep -E '^postgresqltop\.' | sed 's/^/    /'"
   check "설치 버전 $NEW_VER"               "rpm -q --qf '%{VERSION}' postgresqltop | grep -qx '$NEW_VER'"
   check "패키지가 하나만 설치됨"           "[ \$(rpm -q postgresqltop | wc -l) -eq 1 ]"
+  check_go_layout "$NEW_VER"
   check "postgresqltop --version = $NEW_VER" "postgresqltop --version | grep -qx 'postgresqltop $NEW_VER'"
   check "수정한 설정 파일 유지 (noreplace)" "grep -q 'local-test' /etc/postgresqltop/postgresqltop.ini"
   check "명령어 링크 유지"                 "[ \"\$(readlink -f /usr/local/bin/postgresqltop)\" = /opt/postgresqltop/bin/postgresqltop ]"

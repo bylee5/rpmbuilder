@@ -21,7 +21,6 @@
 #     perl    : 스크립트 묶음 → 런타임 의존성(OS perl 모듈) 선언 필요
 #     python  : pip 배포 → /opt/<이름> 에 venv 통째로 패키징
 #     msi     : Windows 공식 MSI 를 서명 검증 후 그대로 배포 (packages/<제품>/windows/fetch-msi.ps1, 공용 함수 windows/msi-lib.ps1)
-#     winzip  : Windows 용 Python 도구 묶음(휠 zip) → 서버 Python 으로 venv 설치 (windows/build-pytool.sh, install-pytool.ps1)
 #     winbin  : Windows 용 공식 바이너리 zip → 체크섬 검증 후 그대로 배포, 설치 스크립트가 서비스 등록
 #
 # 주의: 파일명 규칙과 제공 여부는 벤더가 바꿀 수 있으므로 새 버전마다 다운로드 페이지에서 확인할 것.
@@ -41,10 +40,10 @@ mysql:
       verify: "릴리스 체크섬 (현재 빌드에서 자동 검증 안 함)", notes: "서비스 mysqld_exporter(포트 9104). 접속 정보 /etc/mysqld-exporter/my.cnf (0640, 예시 비밀번호만, 기본 소켓 /tmp/mysql.sock). 업데이트 시 실행 중이면 재시작" }
   - { package: gh-ost,               repo: gh-ost,     status: todo, source_type: go-bin,  vendor: GitHub,  page: https://github.com/github/gh-ost/releases,
       verify: "릴리스 체크섬", notes: "" }
-  - { package: mysqltop,             repo: mysqltop0,  status: done, source_type: source, vendor: bylee5, page: https://github.com/bylee5/mysqltop/releases,
-      verify: "휠 sha256(spec 고정)", notes: "MySQL/MariaDB Python TUI 모니터. 시스템 python3(3.9), PyMySQL 1.2.4 휠 동봉, Recommends python3-cryptography(TLS 없이 caching_sha2 접속 시). 설정 /etc/mysqltop/mysqltop.ini (~/.mysqltop.ini 우선)" }
-  - { package: mysqltop,             repo: windows/mysqltop0, status: done, source_type: winzip, vendor: bylee5, page: https://github.com/bylee5/mysqltop/releases,
-      verify: "SHA256SUMS", notes: "Windows 용 zip: 도구 + 의존성 win_amd64 휠(Python 3.9~3.14, uv 로 Windows 기준 의존성 확정). 서버 Python 으로 venv 설치 (windows/build-pytool.sh → windows/install-pytool.ps1)" }
+  - { package: mysqltop,             repo: mysqltop0, status: done, source_type: go-bin, vendor: bylee5, page: https://github.com/bylee5/dbtop/releases,
+      verify: "릴리스 SHA256SUMS (spec %prep)", notes: "MySQL/MariaDB 실시간 TUI 모니터 (dbtop, Go 정적 실행 파일, 필요한 패키지 없음). 원본 dbtop-<버전>-linux-<CPU>.tar.gz 에서 mysqltop 만 담음. 0.1.x 는 Python 판 → 0.2.0 부터 Go 판으로 yum update. 설정 /etc/mysqltop/mysqltop.ini (~/.mysqltop.ini 우선, 시작 스크립트가 MYSQLTOP_CONFIG 지정)" }
+  - { package: mysqltop,             repo: windows/mysqltop0, status: done, source_type: msi, vendor: bylee5, page: https://github.com/bylee5/dbtop/releases,
+      verify: "릴리스 SHA256SUMS + MSI 제품 정보 (코드 서명 없음)", notes: "Windows 용 dbtop MSI. 이름만 정리(mysqltop-<버전>-x86_64.msi). C:\\Program Files\\mysqltop 에 설치, MSI 가 PATH 추가 (windows/fetch-dbtop.ps1 → windows/install-dbtop.ps1, 예전 Python 판 정리)" }
 
 percona:
   - { package: percona-server,       repo: ps84,       status: todo, source_type: tarball, vendor: Percona, page: https://www.percona.com/downloads,
@@ -73,10 +72,10 @@ mongodb:
       verify: "sha256", notes: "mongodump/mongorestore 등, OS별 tarball(amazon2023 / rhel93). 버전 중간 자리가 바뀌므로 GitHub 태그로 버전 목록 조회" }
   - { package: mongodb-tools,        repo: windows/mongodb-tools100, status: done, source_type: msi, vendor: MongoDB, page: https://github.com/mongodb/mongo-tools/tags,
       verify: "Authenticode 서명 + MSI 제품 정보", notes: "Windows 용. MSI 이름만 정리(mongodb-tools-<버전>-x86_64.msi). MSI 가 PATH 를 넣지 않아 설치 스크립트가 C:\\Program Files\\MongoDB\\Tools\\100\\bin 추가" }
-  - { package: mongodbtop,           repo: mongodbtop0, status: done, source_type: source, vendor: bylee5, page: https://github.com/bylee5/mongodbtop/releases,
-      verify: "휠 sha256(spec 고정)", notes: "Python TUI 모니터. 시스템 python3(3.9) 사용, pymongo 4.18.3·dnspython 2.7.0 휠 동봉. 설정 /etc/mongodbtop/mongodbtop.ini (~/.mongodbtop.ini 우선)" }
-  - { package: mongodbtop,           repo: windows/mongodbtop0, status: done, source_type: winzip, vendor: bylee5, page: https://github.com/bylee5/mongodbtop/releases,
-      verify: "SHA256SUMS", notes: "Windows 용 zip: 도구 + 의존성 win_amd64 휠(Python 3.9~3.14, uv 로 Windows 기준 의존성 확정). 서버 Python 으로 venv 설치 (windows/build-pytool.sh → windows/install-pytool.ps1)" }
+  - { package: mongodbtop,           repo: mongodbtop0, status: done, source_type: go-bin, vendor: bylee5, page: https://github.com/bylee5/dbtop/releases,
+      verify: "릴리스 SHA256SUMS (spec %prep)", notes: "MongoDB 실시간 TUI 모니터 (dbtop, Go 정적 실행 파일, 필요한 패키지 없음). 원본 dbtop-<버전>-linux-<CPU>.tar.gz 에서 mongodbtop 만 담음. 0.1.x 는 Python 판 → 0.2.0 부터 Go 판으로 yum update. 설정 /etc/mongodbtop/mongodbtop.ini (~/.mongodbtop.ini 우선, 시작 스크립트가 MONGODBTOP_CONFIG 지정)" }
+  - { package: mongodbtop,           repo: windows/mongodbtop0, status: done, source_type: msi, vendor: bylee5, page: https://github.com/bylee5/dbtop/releases,
+      verify: "릴리스 SHA256SUMS + MSI 제품 정보 (코드 서명 없음)", notes: "Windows 용 dbtop MSI. 이름만 정리(mongodbtop-<버전>-x86_64.msi). C:\\Program Files\\mongodbtop 에 설치, MSI 가 PATH 추가 (windows/fetch-dbtop.ps1 → windows/install-dbtop.ps1, 예전 Python 판 정리)" }
   - { package: mongodb-exporter,     repo: mongodb-exporter0, status: done, source_type: go-bin, vendor: Percona, page: https://github.com/percona/mongodb_exporter/releases,
       verify: "릴리스 체크섬 (현재 빌드에서 자동 검증 안 함)", notes: "서비스 mongodb_exporter(포트 9216). 접속 주소 MONGODB_URI 는 /etc/mongodb-exporter/mongodb-exporter.env (0640, 예시 비밀번호만). 업데이트 시 실행 중이면 재시작" }
 
@@ -95,18 +94,18 @@ postgresql:
       verify: "pip --require-hashes", notes: "대상 OS 컨테이너 안에서 /opt/patroni 경로에 venv 생성 후 통째로 패키징" }
   - { package: pgbadger,             repo: pgbadger,   status: todo, source_type: perl,    vendor: darold,  page: https://github.com/darold/pgbadger/releases,
       verify: "태그 + sha256 기록", notes: "" }
-  - { package: postgresqltop,        repo: postgresqltop0, status: done, source_type: source, vendor: bylee5, page: https://github.com/bylee5/postgresqltop/releases,
-      verify: "휠 sha256(spec 고정)", notes: "Python TUI 모니터. 시스템 python3(3.9), psycopg 3.2.13(binary, libpq 포함)·typing_extensions 4.16.0 휠 동봉 → OS libpq 불필요. 설정 /etc/postgresqltop/postgresqltop.ini (~/.postgresqltop.ini 우선)" }
-  - { package: postgresqltop,        repo: windows/postgresqltop0, status: done, source_type: winzip, vendor: bylee5, page: https://github.com/bylee5/postgresqltop/releases,
-      verify: "SHA256SUMS", notes: "Windows 용 zip: 도구 + 의존성 win_amd64 휠(Python 3.9~3.14, uv 로 Windows 기준 의존성 확정). 서버 Python 으로 venv 설치 (windows/build-pytool.sh → windows/install-pytool.ps1)" }
+  - { package: postgresqltop,        repo: postgresqltop0, status: done, source_type: go-bin, vendor: bylee5, page: https://github.com/bylee5/dbtop/releases,
+      verify: "릴리스 SHA256SUMS (spec %prep)", notes: "PostgreSQL 실시간 TUI 모니터 (dbtop, Go 정적 실행 파일, 필요한 패키지 없음). 원본 dbtop-<버전>-linux-<CPU>.tar.gz 에서 postgresqltop 만 담음. 0.1.x 는 Python 판 → 0.2.0 부터 Go 판으로 yum update. 설정 /etc/postgresqltop/postgresqltop.ini (~/.postgresqltop.ini 우선, 시작 스크립트가 POSTGRESQLTOP_CONFIG 지정)" }
+  - { package: postgresqltop,        repo: windows/postgresqltop0, status: done, source_type: msi, vendor: bylee5, page: https://github.com/bylee5/dbtop/releases,
+      verify: "릴리스 SHA256SUMS + MSI 제품 정보 (코드 서명 없음)", notes: "Windows 용 dbtop MSI. 이름만 정리(postgresqltop-<버전>-x86_64.msi). C:\\Program Files\\postgresqltop 에 설치, MSI 가 PATH 추가 (windows/fetch-dbtop.ps1 → windows/install-dbtop.ps1, 예전 Python 판 정리)" }
   - { package: postgres-exporter,    repo: postgres-exporter0, status: done, source_type: go-bin, vendor: prometheus-community, page: https://github.com/prometheus-community/postgres_exporter/releases,
       verify: "릴리스 체크섬 (현재 빌드에서 자동 검증 안 함)", notes: "서비스 postgres_exporter(포트 9187). 접속 주소 DATA_SOURCE_NAME 은 /etc/postgres-exporter/postgres-exporter.env (0640, 예시 비밀번호만). 업데이트 시 실행 중이면 재시작" }
 
 mssql:
-  - { package: mssqltop,             repo: mssqltop0, status: done, source_type: source, vendor: bylee5, page: https://github.com/bylee5/mssqltop/releases,
-      verify: "휠 sha256(spec 고정)", notes: "SQL Server Python TUI 모니터. 시스템 python3(3.9), pyodbc 5.3.0 휠 동봉, Requires unixODBC, Recommends msodbcsql18(Microsoft 저장소, 서버에서 별도 설치). 설정 /etc/mssqltop/mssqltop.ini" }
-  - { package: mssqltop,             repo: windows/mssqltop0, status: done, source_type: winzip, vendor: bylee5, page: https://github.com/bylee5/mssqltop/releases,
-      verify: "SHA256SUMS", notes: "Windows 용 zip: 도구 + 의존성 win_amd64 휠(Python 3.9~3.14, uv 로 Windows 기준 의존성 확정). 서버 Python 으로 venv 설치 (windows/build-pytool.sh → windows/install-pytool.ps1). 서버에 Microsoft ODBC Driver for SQL Server 필요" }
+  - { package: mssqltop,             repo: mssqltop0, status: done, source_type: go-bin, vendor: bylee5, page: https://github.com/bylee5/dbtop/releases,
+      verify: "릴리스 SHA256SUMS (spec %prep)", notes: "SQL Server 실시간 TUI 모니터 (dbtop, Go 정적 실행 파일, 필요한 패키지 없음). 원본 dbtop-<버전>-linux-<CPU>.tar.gz 에서 mssqltop 만 담음. 0.1.x 는 Python 판 → 0.2.0 부터 Go 판으로 yum update. 설정 /etc/mssqltop/mssqltop.ini (~/.mssqltop.ini 우선, 시작 스크립트가 MSSQLTOP_CONFIG 지정)" }
+  - { package: mssqltop,             repo: windows/mssqltop0, status: done, source_type: msi, vendor: bylee5, page: https://github.com/bylee5/dbtop/releases,
+      verify: "릴리스 SHA256SUMS + MSI 제품 정보 (코드 서명 없음)", notes: "Windows 용 dbtop MSI. 이름만 정리(mssqltop-<버전>-x86_64.msi). C:\\Program Files\\mssqltop 에 설치, MSI 가 PATH 추가 (windows/fetch-dbtop.ps1 → windows/install-dbtop.ps1, 예전 Python 판 정리)" }
   - { package: sql-exporter,         repo: sql-exporter0, status: done, source_type: go-bin, vendor: burningalchemist, page: https://github.com/burningalchemist/sql_exporter/releases,
       verify: "릴리스 체크섬 (현재 빌드에서 자동 검증 안 함)", notes: "SQL Server 등 SQL 익스포터. 서비스 sql_exporter(포트 9399). 설정 /etc/sql-exporter/sql_exporter.yml(0640, 벤더 예시 그대로) + mssql_standard.collector.yml. /metrics 는 대상 DB 접속이 돼야 응답, 익스포터 자체는 /sql_exporter_metrics" }
   - { package: sql-exporter,         repo: windows/sql-exporter0, status: done, source_type: winbin, vendor: burningalchemist, page: https://github.com/burningalchemist/sql_exporter/releases,

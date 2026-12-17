@@ -3,6 +3,16 @@
 #   사용 가능: run, check, log / OLD_VER, NEW_VER, REPO_ID, REL, PKG, TARGET_OS
 #   릴리스가 하나뿐이면 OLD_VER = NEW_VER 이고 업데이트 단계(8)는 생략한다.
 
+# Go 판(0.2.0 이상) 구성 확인. 0.1.x(Python 판)는 업데이트 전 버전으로만 쓰이므로 건너뜀
+is_go() { [ "$(printf '%s\n' 0.2.0 "$1" | sort -V | head -1)" = 0.2.0 ]; }
+check_go_layout() {  # check_go_layout <버전>
+  is_go "$1" || { echo "    ($1 은 Python 판: Go 판 구성 확인 생략)"; return 0; }
+  check "실행 파일 /opt/$PKG/libexec/$PKG"   "[ -x /opt/$PKG/libexec/$PKG ]"
+  check "필요한 패키지 없음 (python·ODBC·libpq)" "rpm -qR $PKG >/tmp/req.out; ! grep -qiE 'python|odbc|libpq' /tmp/req.out"
+  check "Python 판 파일 없음 (/opt/$PKG/lib)" "[ ! -e /opt/$PKG/lib ]"
+  check "서드파티 라이선스 포함"             "[ -s /opt/$PKG/licenses/$PKG-THIRD_PARTY_LICENSES ]"
+}
+
 # ---------- 검사용 서버: mongod (MongoDB 공식 저장소, 접속 검사에만 사용) ----------
 log "검사 준비: mongod 설치 (MongoDB 공식 저장소)"
 case "$TARGET_OS" in
@@ -34,6 +44,7 @@ check "설치 버전 $OLD_VER"                 "rpm -q --qf '%{VERSION}' mongodb
 check "설치 Release ${OLD_REL:-$REL}"                  "rpm -q --qf '%{RELEASE}' mongodbtop | grep -q '^${OLD_REL:-$REL}\.'"
 check "설치 저장소 @$REPO_ID"              "yum list installed mongodbtop 2>/dev/null | grep -q '@$REPO_ID'"
 check "Epoch 2"                            "rpm -q --qf '%{EPOCH}' mongodbtop | grep -qx 2"
+check_go_layout "$OLD_VER"
 check "/opt/mongodbtop/bin/mongodbtop"     "[ -x /opt/mongodbtop/bin/mongodbtop ]"
 check "/usr/local/bin/mongodbtop → /opt/mongodbtop/bin/mongodbtop" \
   "[ \"\$(readlink -f /usr/local/bin/mongodbtop)\" = /opt/mongodbtop/bin/mongodbtop ]"
@@ -41,13 +52,6 @@ check "mongodbtop 이 PATH 에서 실행됨"     "command -v mongodbtop | grep -
 check "mongodbtop --version = $OLD_VER"    "mongodbtop --version | grep -qx 'mongodbtop $OLD_VER'"
 check "설정 파일 /etc/mongodbtop/mongodbtop.ini (noreplace)" \
   "rpm -qc mongodbtop | grep -qx /etc/mongodbtop/mongodbtop.ini && [ -f /etc/mongodbtop/mongodbtop.ini ]"
-check "pymongo 를 /opt 에서 읽음"          "/usr/bin/python3 -I -c 'import sys; sys.path.insert(0, \"/opt/mongodbtop/lib\"); import pymongo; assert pymongo.__file__.startswith(\"/opt/mongodbtop/lib/\")'"
-check "pymongo C 확장 사용 (has_c)"        "/usr/bin/python3 -I -c 'import sys; sys.path.insert(0, \"/opt/mongodbtop/lib\"); import pymongo; assert pymongo.has_c()'"
-# (pipefail: 긴 출력을 grep -q 로 바로 받으면 SIGPIPE 로 실패할 수 있어 파일로 저장 후 확인)
-check "바이트코드 포함 (.pyc)"             "rpm -ql mongodbtop >/tmp/ql.out; grep -q '/opt/mongodbtop/lib/mongodbtop/__pycache__/cli\..*\.pyc$' /tmp/ql.out"
-check "pymongo C 확장 라이브러리 누락 없음 (ldd)" \
-  "! find /opt/mongodbtop/lib -name '*.so' -exec ldd {} + | grep -q 'not found'"
-check "시스템 python 에 pymongo 노출 안 됨" "! /usr/bin/python3 -c 'import pymongo' 2>/dev/null"
 check "Provides 에 .so 노출 안 됨"         "! rpm -q --provides mongodbtop | grep -q '\.so'"
 
 # ---------- 7) 실행 ----------
@@ -80,6 +84,7 @@ else
   run "yum list installed mongodbtop 2>/dev/null | grep -E '^mongodbtop\.' | sed 's/^/    /'"
   check "설치 버전 $NEW_VER"               "rpm -q --qf '%{VERSION}' mongodbtop | grep -qx '$NEW_VER'"
   check "패키지가 하나만 설치됨"           "[ \$(rpm -q mongodbtop | wc -l) -eq 1 ]"
+  check_go_layout "$NEW_VER"
   check "mongodbtop --version = $NEW_VER"  "mongodbtop --version | grep -qx 'mongodbtop $NEW_VER'"
   check "수정한 설정 파일 유지 (noreplace)" "grep -q 'local-test' /etc/mongodbtop/mongodbtop.ini"
   check "명령어 링크 유지"                 "[ \"\$(readlink -f /usr/local/bin/mongodbtop)\" = /opt/mongodbtop/bin/mongodbtop ]"
