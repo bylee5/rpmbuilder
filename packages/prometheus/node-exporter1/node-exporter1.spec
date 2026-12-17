@@ -13,7 +13,7 @@
 #
 # 설치 후 사용 순서:
 #   yum install node-exporter
-#   systemctl enable --now node_exporter
+#   systemctl start node_exporter   (부팅 자동 기동은 설치 때 등록됨)
 #   curl -s localhost:9100/metrics | head
 #
 # 업데이트: 실행 중이면 자동으로 재시작 (익스포터는 상태가 없어 바로 재시작해도 됨)
@@ -92,6 +92,10 @@ exit 0
 
 %post
 systemctl daemon-reload >/dev/null 2>&1 || :
+# 최초 설치 때만 부팅 자동 기동 등록 (지금 기동하지는 않음). 업데이트 때는 운영자가 정한 enable/disable 을 그대로 둔다.
+if [ $1 -eq 1 ]; then
+  systemctl enable %{svc}.service >/dev/null 2>&1 || :
+fi
 
 %preun
 if [ $1 -eq 0 ]; then

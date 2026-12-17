@@ -15,7 +15,7 @@
 # 설치 후 사용 순서:
 #   yum install mysql
 #   vi /etc/mysql/my.cnf      (초기화 전에 확정해야 하는 값 확인)
-#   systemctl enable --now mysqld          (최초 기동 시 자동 초기화)
+#   systemctl start mysqld   (부팅 자동 기동은 설치 때 등록됨)          (최초 기동 시 자동 초기화)
 #   grep 'temporary password' /data/mysql/logs/error.log
 #
 # 업그레이드:
@@ -229,6 +229,10 @@ if [ $1 -eq 1 ]; then
   done
 fi
 systemctl daemon-reload >/dev/null 2>&1 || :
+# 최초 설치 때만 부팅 자동 기동 등록 (지금 기동하지는 않음). 업데이트 때는 운영자가 정한 enable/disable 을 그대로 둔다.
+if [ $1 -eq 1 ]; then
+  systemctl enable mysqld.service >/dev/null 2>&1 || :
+fi
 # 주의: 실행 중인 서버를 재시작하지 않는다. 업그레이드 후 재시작은 운영 절차로 수행.
 
 %preun

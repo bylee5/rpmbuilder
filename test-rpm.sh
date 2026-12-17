@@ -39,9 +39,10 @@
 # 저장소 디렉터리: dist/<os>/<저장소 ID>  (예: dist/al2023/mysql84)
 #
 # 환경변수:
-#   TARGET_OS=al2023            al2023 | el9
+#   TARGET_OS=al2023            al2023 | el9 | alinux4
 #   REPO_ID=<폴더 이름>         컨테이너에 만들 저장소 ID
-#   TEST_IMAGE=<이미지>         검사용 OS 이미지 (기본: al2023 → amazonlinux:2023, el9 → rockylinux/rockylinux:9)
+#   TEST_IMAGE=<이미지>         검사용 OS 이미지 (기본: al2023 → amazonlinux:2023, el9 → rockylinux/rockylinux:9,
+#                               alinux4 → Alibaba Cloud Linux 4 공식 이미지)
 #   BUILD_MODE=container        build-rpm.sh 빌드 방식 (기본: container)
 #   REL=1                       빌드·검사할 Release 번호 (spec/설정을 고쳤으면 올림)
 #   OLD_REL=<REL>               이전 버전의 Release 번호 (기본: REL. 저장소에 있는 기존 RPM 으로 검사할 때)
@@ -107,7 +108,8 @@ TEST_INNER="$(pkg_file test-inner.sh)"
 case "$TARGET_OS" in
   el9)    TEST_IMAGE="${TEST_IMAGE:-rockylinux/rockylinux:9}" ;;
   al2023) TEST_IMAGE="${TEST_IMAGE:-amazonlinux:2023}" ;;
-  *)      die "TARGET_OS 는 el9 또는 al2023 이어야 합니다: $TARGET_OS" ;;
+  alinux4) TEST_IMAGE="${TEST_IMAGE:-alibaba-cloud-linux-4-registry.cn-hangzhou.cr.aliyuncs.com/alinux4/alinux4:latest}" ;;
+  *)      die "TARGET_OS 는 el9, al2023, alinux4 중 하나여야 합니다: $TARGET_OS" ;;
 esac
 
 [ -f "$SPEC" ]          || die "spec 파일이 없습니다: $SPEC"
@@ -275,9 +277,30 @@ start_unit() {
 # 종료 명령을 보낸 뒤 서버 프로세스가 끝날 때까지 대기
 wait_unit() { [ -n "$SVC_PID" ] && wait "$SVC_PID" 2>/dev/null; SVC_PID=""; }
 
+# 부팅 자동 기동 (systemctl enable) 검사: 패키지가 설치한 서비스 유닛 전부
+#   check_autostart enabled|disabled <설명>   /  check_no_autostart_link <설명> (삭제 후)
+pkg_units() { rpm -ql "$PKG" 2>/dev/null | sed -n 's|^/usr/lib/systemd/system/\([^/@]*\.service\)$|\1|p'; }
+check_autostart() {
+  local u; for u in $(pkg_units); do
+    check "$2 ($u: $1)" "[ \"\$(systemctl is-enabled $u 2>/dev/null)\" = $1 ]"
+  done
+}
+check_no_autostart_link() {
+  local u; for u in $AUTOSTART_UNITS; do
+    check "$1 ($u)" "! ls -A /etc/systemd/system/*.wants/$u >/dev/null 2>&1"
+  done
+}
+AUTOSTART_UNITS=""
+
 # ---------- 준비 ----------
 log "준비: 검사 도구 설치"
-run "dnf -y -q install createrepo_c glibc-common util-linux >/dev/null"
+# Alibaba Cloud Linux 공식 이미지: 저장소가 VPC 내부 미러라 밖에서는 닿지 않음 → 공개 미러로 바꿈
+if grep -qs 'mirrors.cloud.aliyuncs.com' /etc/yum.repos.d/*.repo \
+   && ! timeout 5 bash -c '</dev/tcp/mirrors.cloud.aliyuncs.com/80' 2>/dev/null; then
+  sed -i 's#http://mirrors.cloud.aliyuncs.com#https://mirrors.aliyun.com#g' /etc/yum.repos.d/*.repo
+fi
+# systemd: 서비스를 띄우지는 않지만 systemctl enable/is-enabled 는 컨테이너에서도 동작 (부팅 자동 기동 검사)
+run "dnf -y -q install createrepo_c glibc-common util-linux systemd >/dev/null"
 
 # ---------- 2) 저장소 설정 ----------
 log "2) 저장소 설정: /etc/yum.repos.d/$REPO_ID.repo"

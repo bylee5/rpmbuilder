@@ -74,6 +74,9 @@ run "yum install -y --best 'grafana-$OLD_VER-${OLD_REL:-$REL}.*' 2>&1 | tail -8"
 run "yum list installed grafana 2>/dev/null | grep -E '^grafana\.' | sed 's/^/    /'"
 check "설치 버전 $OLD_VER"                       "rpm -q --qf '%{VERSION}' grafana | grep -qx '$OLD_VER'"
 check "설치 Release ${OLD_REL:-$REL}"            "rpm -q --qf '%{RELEASE}' grafana | grep -q '^${OLD_REL:-$REL}\.'"
+AUTOSTART_UNITS="$(pkg_units | tr "\n" " ")"
+check "서비스 유닛 있음"                       "[ -n \"$AUTOSTART_UNITS\" ]"
+check_autostart enabled "설치 시 부팅 자동 기동 등록"
 check "설치 저장소 @$REPO_ID"                    "yum list installed grafana 2>/dev/null | grep -q '@$REPO_ID'"
 check "Epoch 2"                                  "rpm -q --qf '%{EPOCH}' grafana | grep -qx 2"
 check "grafana --version = $OLD_VER"             "/opt/grafana/bin/grafana --version | grep -q 'version $OLD_VER'"
@@ -100,6 +103,8 @@ fi
 echo '; test-marker: 운영자가 수정' >> $INI
 
 # ---------- 8) 업데이트 ----------
+# 운영자가 끈 자동 기동이 업데이트 뒤에도 꺼진 채로 남는지 보려고 먼저 끔
+[ -n "$AUTOSTART_UNITS" ] && run "systemctl disable -q $AUTOSTART_UNITS"
 log "8) 업데이트: yum update grafana"
 run "yum check-update grafana; [ \$? -eq 100 ]"
 run "yum update -y --best grafana 2>&1 | tail -8"
@@ -107,6 +112,7 @@ run "yum list installed grafana 2>/dev/null | grep -E '^grafana\.' | sed 's/^/  
 check "설치 버전 $NEW_VER"                       "rpm -q --qf '%{VERSION}' grafana | grep -qx '$NEW_VER'"
 check "설치 Release $REL"                        "rpm -q --qf '%{RELEASE}' grafana | grep -q '^$REL\.'"
 check "패키지가 하나만 설치됨"                   "[ \$(rpm -q grafana | wc -l) -eq 1 ]"
+check_autostart disabled "업데이트가 운영자가 끈 자동 기동을 다시 켜지 않음"
 check "grafana --version = $NEW_VER"             "/opt/grafana/bin/grafana --version | grep -q 'version $NEW_VER'"
 check "grafana.ini 보존됨 (권한 포함)"           "grep -q 'test-marker' $INI && [ \"\$(stat -c '%a %U %G' $INI)\" = '640 root grafana' ]"
 check "rpm -V: 패키지 파일 변경 없음 (설정 제외)" "! rpm -V --nomtime grafana | grep -v ' c /'"
@@ -116,9 +122,11 @@ if check_running "$NEW_VER"; then
 fi
 
 # ---------- 9) 삭제 ----------
+[ -n "$AUTOSTART_UNITS" ] && run "systemctl enable -q $AUTOSTART_UNITS"   # 삭제 때 링크가 지워지는지 보려고 다시 켬
 log "9) 삭제: yum remove grafana"
 run "yum remove -y grafana 2>&1 | tail -5"
 check "패키지 삭제됨"                            "! rpm -q grafana"
+check_no_autostart_link "삭제 후 자동 기동 링크 없음"
 check "/opt/grafana 삭제됨"                      "[ ! -e /opt/grafana/bin/grafana ]"
 check "명령어 링크 삭제됨"                       "[ ! -e /usr/local/bin/grafana ]"
 check "systemd 유닛 삭제됨"                      "[ ! -f $UNIT ]"

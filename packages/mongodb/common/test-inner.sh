@@ -56,6 +56,9 @@ run "yum install -y --best 'mongodb-$OLD_VER-${OLD_REL:-$REL}.*'"
 run "yum list installed mongodb 2>/dev/null | grep -E '^mongodb\.' | sed 's/^/    /'"
 check "설치 버전 $OLD_VER"                 "rpm -q --qf '%{VERSION}' mongodb | grep -qx '$OLD_VER'"
 check "설치 Release ${OLD_REL:-$REL}"                  "rpm -q --qf '%{RELEASE}' mongodb | grep -q '^${OLD_REL:-$REL}\.'"
+AUTOSTART_UNITS="$(pkg_units | tr "\n" " ")"
+check "서비스 유닛 있음"                       "[ -n \"$AUTOSTART_UNITS\" ]"
+check_autostart enabled "설치 시 부팅 자동 기동 등록"
 check "설치 저장소 @$REPO_ID"              "yum list installed mongodb 2>/dev/null | grep -q '@$REPO_ID'"
 check "Epoch 2"                            "rpm -q --qf '%{EPOCH}' mongodb | grep -qx 2"
 check "/opt/mongodb/bin/mongod"            "[ -x /opt/mongodb/bin/mongod ]"
@@ -117,6 +120,8 @@ else
 fi
 
 # ---------- 8) 업데이트 ----------
+# 운영자가 끈 자동 기동이 업데이트 뒤에도 꺼진 채로 남는지 보려고 먼저 끔
+[ -n "$AUTOSTART_UNITS" ] && run "systemctl disable -q $AUTOSTART_UNITS"
 log "8) 업데이트: yum update mongodb"
 # 같은 Release 끼리: 운영자가 고친 설정 보존 검사 / Release 가 다르면: 고치지 않은 설정도 유지되는지 검사
 if [ "${OLD_REL:-$REL}" = "$REL" ]; then
@@ -129,6 +134,7 @@ run "yum update -y --best mongodb"   # --best: 의존성 문제로 건너뛰지 
 run "yum list installed mongodb 2>/dev/null | grep -E '^mongodb\.' | sed 's/^/    /'"
 check "설치 버전 $NEW_VER"                 "rpm -q --qf '%{VERSION}' mongodb | grep -qx '$NEW_VER'"
 check "패키지가 하나만 설치됨"             "[ \$(rpm -q mongodb | wc -l) -eq 1 ]"
+check_autostart disabled "업데이트가 운영자가 끈 자동 기동을 다시 켜지 않음"
 check "mongod --version = $NEW_VER"        "/opt/mongodb/bin/mongod --version | grep -q 'db version v$NEW_VER\$'"
 check "업데이트 전 mongod.conf 그대로"     "[ \"\$(md5sum < $CONF)\" = '$CONF_SUM' ]"
 if [ -n "$KEY_SUM" ]; then
@@ -160,9 +166,11 @@ else
 fi
 
 # ---------- 9) 삭제 ----------
+[ -n "$AUTOSTART_UNITS" ] && run "systemctl enable -q $AUTOSTART_UNITS"   # 삭제 때 링크가 지워지는지 보려고 다시 켬
 log "9) 삭제: yum remove mongodb"
 run "yum remove -y mongodb"
 check "패키지 삭제됨"                      "! rpm -q mongodb"
+check_no_autostart_link "삭제 후 자동 기동 링크 없음"
 check "/opt/mongodb 삭제됨"                "[ ! -e /opt/mongodb/bin/mongod ]"
 check "/usr/local/bin/mongod 링크 삭제됨"  "[ ! -e /usr/local/bin/mongod ] && [ ! -L /usr/local/bin/mongod ]"
 check "데이터 보존 (/data/mongodb/data)"   "[ -f /data/mongodb/data/WiredTiger ]"

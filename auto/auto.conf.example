@@ -28,3 +28,17 @@ LOG_DIR=/var/log/dba-repo
 GIT_PULL=1
 # 원본 tarball(sources/) 보관 일수 (지나면 삭제)
 SOURCES_KEEP_DAYS=7
+
+# 함께 처리할 다른 OS (공백 구분). 각 OS 의 대상은 auto/targets-<os>.conf
+#   alinux4: Alibaba Cloud Linux 4 (S3 yum/alinux4/ + 아래 OSS 사본)
+#EXTRA_OS=alinux4
+
+# Alibaba Cloud OSS 사본: OSS_OS 의 저장소를 S3 에 올린 뒤 같은 경로로 OSS 에도 올림
+#   알리바바 서버는 같은 리전의 OSS 내부 엔드포인트를 읽음 (.repo·dba-release 가 OSS_BASE_URL 을 가리킴)
+#   업로드는 ossutil 2.x, AccessKey 는 OSSUTIL_CONFIG 파일 (0600, RAM 사용자: 이 버킷 PutObject·GetObject·ListObjects 만)
+#OSS_BUCKET=dba-repo-alinux
+#OSS_REGION=cn-hangzhou
+#OSS_OS=alinux4
+#OSS_ENDPOINT=https://oss-cn-hangzhou.aliyuncs.com                       # 업로드용 (빌드 서버 → OSS)
+#OSS_BASE_URL=https://dba-repo-alinux.oss-cn-hangzhou-internal.aliyuncs.com # 클라이언트용 (같은 리전 내부)
+#OSSUTIL_CONFIG=/etc/dba-repo/ossutil.conf

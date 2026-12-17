@@ -16,6 +16,9 @@ run "yum install -y --best 'postgresql-$OLD_VER-${OLD_REL:-$REL}.*'"
 run "yum list installed postgresql 2>/dev/null | grep -E '^postgresql\.' | sed 's/^/    /'"
 check "설치 버전 $OLD_VER"                 "rpm -q --qf '%{VERSION}' postgresql | grep -qx '$OLD_VER'"
 check "설치 Release ${OLD_REL:-$REL}"                  "rpm -q --qf '%{RELEASE}' postgresql | grep -q '^${OLD_REL:-$REL}\.'"
+AUTOSTART_UNITS="$(pkg_units | tr "\n" " ")"
+check "서비스 유닛 있음"                       "[ -n \"$AUTOSTART_UNITS\" ]"
+check_autostart enabled "설치 시 부팅 자동 기동 등록"
 check "설치 저장소 @$REPO_ID"              "yum list installed postgresql 2>/dev/null | grep -q '@$REPO_ID'"
 check "Epoch 2"                            "rpm -q --qf '%{EPOCH}' postgresql | grep -qx 2"
 check "postgres --version = $OLD_VER"      "/opt/postgresql/bin/postgres --version | grep -q ') $OLD_VER\$'"
@@ -59,6 +62,8 @@ else
 fi
 
 # ---------- 8) 업데이트 ----------
+# 운영자가 끈 자동 기동이 업데이트 뒤에도 꺼진 채로 남는지 보려고 먼저 끔
+[ -n "$AUTOSTART_UNITS" ] && run "systemctl disable -q $AUTOSTART_UNITS"
 log "8) 업데이트: yum update postgresql"
 echo "# test-marker: 운영자가 수정한 설정" >> $CONF
 run "yum check-update postgresql; [ \$? -eq 100 ]"
@@ -66,6 +71,7 @@ run "yum update -y --best postgresql"   # --best: 의존성 문제로 건너뛰�
 run "yum list installed postgresql 2>/dev/null | grep -E '^postgresql\.' | sed 's/^/    /'"
 check "설치 버전 $NEW_VER"                 "rpm -q --qf '%{VERSION}' postgresql | grep -qx '$NEW_VER'"
 check "패키지가 하나만 설치됨"             "[ \$(rpm -q postgresql | wc -l) -eq 1 ]"
+check_autostart disabled "업데이트가 운영자가 끈 자동 기동을 다시 켜지 않음"
 check "postgres --version = $NEW_VER"      "/opt/postgresql/bin/postgres --version | grep -q ') $NEW_VER\$'"
 check "수정한 postgresql.conf 보존됨"      "grep -q 'test-marker' $CONF"
 check "명령어 링크 유지"                   "[ \"\$(readlink -f /usr/local/bin/psql)\" = /opt/postgresql/bin/psql ]"
@@ -80,9 +86,11 @@ else
 fi
 
 # ---------- 9) 삭제 ----------
+[ -n "$AUTOSTART_UNITS" ] && run "systemctl enable -q $AUTOSTART_UNITS"   # 삭제 때 링크가 지워지는지 보려고 다시 켬
 log "9) 삭제: yum remove postgresql"
 run "yum remove -y postgresql"
 check "패키지 삭제됨"                      "! rpm -q postgresql"
+check_no_autostart_link "삭제 후 자동 기동 링크 없음"
 check "/opt/postgresql 삭제됨"             "[ ! -e /opt/postgresql/bin/postgres ]"
 check "/usr/local/bin/psql 링크 삭제됨"    "[ ! -e /usr/local/bin/psql ] && [ ! -L /usr/local/bin/psql ]"
 check "데이터 보존 ($DATA)"                "[ -f $DATA/PG_VERSION ]"

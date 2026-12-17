@@ -37,6 +37,9 @@ run "yum install -y --best '$PKG-$OLD_VER-${OLD_REL:-$REL}.*' 2>&1 | tail -6"
 run "yum list installed $PKG 2>/dev/null | grep -E '^$PKG\.' | sed 's/^/    /'"
 check "설치 버전 $OLD_VER"                      "rpm -q --qf '%{VERSION}' $PKG | grep -qx '$OLD_VER'"
 check "설치 Release ${OLD_REL:-$REL}"           "rpm -q --qf '%{RELEASE}' $PKG | grep -q '^${OLD_REL:-$REL}\.'"
+AUTOSTART_UNITS="$(pkg_units | tr "\n" " ")"
+check "서비스 유닛 있음"                       "[ -n \"$AUTOSTART_UNITS\" ]"
+check_autostart enabled "설치 시 부팅 자동 기동 등록"
 check "설치 저장소 @$REPO_ID"                   "yum list installed $PKG 2>/dev/null | grep -q '@$REPO_ID'"
 check "Epoch 2"                                 "rpm -q --qf '%{EPOCH}' $PKG | grep -qx 2"
 check "/opt/clickhouse/bin/clickhouse"          "[ -x /opt/clickhouse/bin/clickhouse ]"
@@ -87,6 +90,8 @@ printf '<clickhouse><max_concurrent_queries>123</max_concurrent_queries></clickh
 chown root:clickhouse $CONF/config.d/zz-test.xml; chmod 640 $CONF/config.d/zz-test.xml
 
 # ---------- 8) 업데이트 ----------
+# 운영자가 끈 자동 기동이 업데이트 뒤에도 꺼진 채로 남는지 보려고 먼저 끔
+[ -n "$AUTOSTART_UNITS" ] && run "systemctl disable -q $AUTOSTART_UNITS"
 log "8) 업데이트: yum update $PKG"
 run "yum check-update $PKG; [ \$? -eq 100 ]"
 run "yum update -y --best $PKG 2>&1 | tail -6"
@@ -94,6 +99,7 @@ run "yum list installed $PKG 2>/dev/null | grep -E '^$PKG\.' | sed 's/^/    /'"
 check "설치 버전 $NEW_VER"                      "rpm -q --qf '%{VERSION}' $PKG | grep -qx '$NEW_VER'"
 check "설치 Release $REL"                       "rpm -q --qf '%{RELEASE}' $PKG | grep -q '^$REL\.'"
 check "패키지가 하나만 설치됨"                  "[ \$(rpm -q $PKG | wc -l) -eq 1 ]"
+check_autostart disabled "업데이트가 운영자가 끈 자동 기동을 다시 켜지 않음"
 check "clickhouse --version = $NEW_VER"         "clickhouse --version | grep -q 'version $NEW_VER'"
 check "수정한 설정 보존됨 (dba-paths.xml)"       "grep -q 'test-marker' $CONF/config.d/dba-paths.xml"
 check "추가한 설정 보존됨 (config.d/zz-test.xml)" "[ -f $CONF/config.d/zz-test.xml ]"
@@ -110,9 +116,11 @@ else
 fi
 
 # ---------- 9) 삭제 ----------
+[ -n "$AUTOSTART_UNITS" ] && run "systemctl enable -q $AUTOSTART_UNITS"   # 삭제 때 링크가 지워지는지 보려고 다시 켬
 log "9) 삭제: yum remove $PKG"
 run "yum remove -y $PKG 2>&1 | tail -5"
 check "패키지 삭제됨"                           "! rpm -q $PKG"
+check_no_autostart_link "삭제 후 자동 기동 링크 없음"
 check "/opt/clickhouse 삭제됨"                  "[ ! -e /opt/clickhouse/bin/clickhouse ]"
 check "명령어 링크 삭제됨"                      "[ ! -e /usr/local/bin/clickhouse-client ]"
 check "systemd 유닛 삭제됨"                     "[ ! -f $UNIT ]"

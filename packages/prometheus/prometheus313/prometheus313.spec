@@ -19,7 +19,7 @@
 #   yum install prometheus
 #   vi /etc/prometheus/prometheus.yml       (scrape_configs 에 익스포터 추가)
 #   promtool check config /etc/prometheus/prometheus.yml
-#   systemctl enable --now prometheus
+#   systemctl start prometheus   (부팅 자동 기동은 설치 때 등록됨)
 #   설정 변경 반영: systemctl reload prometheus
 #
 # 업데이트: 실행 중인 서버를 재시작하지 않는다 (DB 서버와 같은 규칙).
@@ -110,6 +110,10 @@ if [ $1 -eq 1 ]; then
   [ -d %{data_dir} ] || install -d -o %{svc_user} -g %{svc_user} -m 0750 %{data_dir}
 fi
 systemctl daemon-reload >/dev/null 2>&1 || :
+# 최초 설치 때만 부팅 자동 기동 등록 (지금 기동하지는 않음). 업데이트 때는 운영자가 정한 enable/disable 을 그대로 둔다.
+if [ $1 -eq 1 ]; then
+  systemctl enable %{svc}.service >/dev/null 2>&1 || :
+fi
 # 주의: 실행 중인 서버를 재시작하지 않는다. 업그레이드 후 재시작은 운영 절차로 수행.
 
 %preun

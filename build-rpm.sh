@@ -3,7 +3,7 @@
 # build-rpm.sh : spec 파일 하나로 RPM을 빌드한다.
 #
 # 사용법:
-#   sh build-rpm.sh <spec 파일> <el9|al2023> [rpmbuild 옵션...]
+#   sh build-rpm.sh <spec 파일> <el9|al2023|alinux4> [rpmbuild 옵션...]
 #   (spec 폴더의 다른 파일과, 같은 제품의 ../common 폴더 파일을 빌드 재료로 사용)
 #
 # 예:
@@ -27,6 +27,8 @@
 #   BASE_IMAGE=<이미지>              기반 OS 이미지 (사내 레지스트리 사용 시 지정)
 #                                      기본: el9    → rockylinux/rockylinux:9
 #                                            al2023 → amazonlinux:2023
+#                                            alinux4 → Alibaba Cloud Linux 4 공식 이미지
+#                                              (VPC 내부 미러에 닿지 않으면 공개 미러 mirrors.aliyun.com 사용)
 #   REBUILD_IMAGE=1                  빌더 이미지를 강제로 다시 생성
 #   IMAGE_MAX_AGE_DAYS=7             빌더 이미지가 이 일수보다 오래되면 자동 재생성
 #                                      (OS 보안 업데이트 반영)
@@ -74,7 +76,8 @@ fi
 case "$TARGET_OS" in
   el9)    DEFAULT_BASE_IMAGE="rockylinux/rockylinux:9" ;;
   al2023) DEFAULT_BASE_IMAGE="amazonlinux:2023" ;;
-  *)      die "대상 OS는 el9 또는 al2023 이어야 합니다: $TARGET_OS" ;;
+  alinux4) DEFAULT_BASE_IMAGE="alibaba-cloud-linux-4-registry.cn-hangzhou.cr.aliyuncs.com/alinux4/alinux4:latest" ;;
+  *)      die "대상 OS는 el9, al2023, alinux4 중 하나여야 합니다: $TARGET_OS" ;;
 esac
 BASE_IMAGE="${BASE_IMAGE:-$DEFAULT_BASE_IMAGE}"
 BUILDER_IMAGE="${BUILDER_IMAGE:-rpmbuilder:$TARGET_OS}"
@@ -102,6 +105,7 @@ detect_host_os() {
   local major="${VERSION_ID%%.*}"
   case "${ID:-}" in
     amzn)                            [ "$major" = "2023" ] && { echo al2023; return; } ;;
+    alinux)                          [ "$major" = "4" ]    && { echo alinux4; return; } ;;
     rhel|rocky|almalinux|centos|ol)  [ "$major" = "9" ]    && { echo el9;    return; } ;;
   esac
   echo unknown
@@ -128,7 +132,7 @@ if [ "$MODE" = "container" ]; then
   else
     die "컨테이너 빌드에 docker 또는 podman이 필요합니다.
        → docker 설치 후 'systemctl enable --now docker' 로 시작하거나,
-         간단히 'dnf install -y podman' 을 설치하세요."
+         간단히 'yum install -y podman' 을 설치하세요."
   fi
 
   if ! "$RUNTIME" info >/dev/null 2>&1; then
@@ -394,6 +398,10 @@ FROM ${BASE_IMAGE}
 ARG BASE_IMAGE
 ARG BUILT_EPOCH=0
 RUN set -eux; \
+    if grep -qs 'mirrors.cloud.aliyuncs.com' /etc/yum.repos.d/*.repo \
+       && ! timeout 5 bash -c '</dev/tcp/mirrors.cloud.aliyuncs.com/80' 2>/dev/null; then \
+      sed -i 's#http://mirrors.cloud.aliyuncs.com#https://mirrors.aliyun.com#g' /etc/yum.repos.d/*.repo; \
+    fi; \
     dnf -y install rpm-build dnf-plugins-core systemd-rpm-macros \
                    xz tar gzip bzip2 findutils; \
     command -v curl >/dev/null || dnf -y install curl-minimal; \
@@ -505,7 +513,7 @@ if removed == 0:
     print("    삭제할 옛 버전 없음")
 PY
   else
-    warn "python3-rpm 이 없어 옛 버전 정리를 건너뜁니다 ('dnf install -y python3-rpm')"
+    warn "python3-rpm 이 없어 옛 버전 정리를 건너뜁니다 ('yum install -y python3-rpm')"
   fi
 fi
 
@@ -530,7 +538,7 @@ if command -v createrepo_c >/dev/null 2>&1; then
   createrepo_c --update -q "$OUT_DIR"
   ok "repodata 갱신 완료: $OUT_DIR/repodata"
 else
-  warn "createrepo_c 가 없어 저장소 목록을 갱신하지 못했습니다 ('dnf install -y createrepo_c')"
+  warn "createrepo_c 가 없어 저장소 목록을 갱신하지 못했습니다 ('yum install -y createrepo_c')"
 fi
 
 # ---------- 마무리 ----------
@@ -540,7 +548,7 @@ ls -lh "$OUT_DIR"/*.rpm 2>/dev/null | awk '{print "    " $5 "  " $9}' \
 cat <<EOF
 
     다음 단계 (이 저장소를 쓰는 서버):
-      dnf clean metadata --repo <저장소ID>     # 예: mysql84
+      yum clean metadata --repo <저장소ID>     # 예: mysql84
       yum install <패키지명>  /  yum update <패키지명>
       rpm -qi <패키지명>           # 패키지 정보
       rpm -ql <패키지명> | head    # 설치된 파일
@@ -550,6 +558,6 @@ cat <<EOF
 
     컨테이너 정리 (필요 시):
       $RUNTIME image rm $BUILDER_IMAGE          # 빌더 이미지 삭제
-      $RUNTIME volume rm $DNF_CACHE_VOLUME   # dnf 캐시 삭제
+      $RUNTIME volume rm $DNF_CACHE_VOLUME   # yum 캐시 삭제
 EOF
 fi

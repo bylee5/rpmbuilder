@@ -23,8 +23,8 @@ rpmbuilder/
 ├─ lib/versions.sh         벤더에서 받을 수 있는 버전 확인 (test-rpm.sh, auto/ 공용)
 ├─ windows/                Windows 서버용 배포물 공용 스크립트
 │  ├─ msi-lib.ps1          공식 MSI 받기·서명 검증·SHA256SUMS/LATEST (fetch-msi.ps1 들이 사용)
-│  ├─ build-pytool.sh      *top 도구 → Windows 휠 묶음 zip (리눅스/dev.ps1 에서 실행)
-│  └─ install-pytool.ps1   Windows 서버에서 zip 설치/업데이트 (venv)
+│  ├─ fetch-dbtop.ps1      *top 도구(dbtop) MSI 받기·SHA256SUMS 검증 (GitHub 릴리스)
+│  └─ install-dbtop.ps1    Windows 서버에서 *top 도구 MSI 설치/업데이트 (예전 Python 판 정리)
 ├─ dev.ps1                 Windows(Docker Desktop)에서 위 스크립트 실행
 ├─ dev/Dockerfile          dev.ps1 이 쓰는 개발 환경 이미지
 ├─ catalog.yaml            대상 제품 목록과 원본 정보
@@ -65,7 +65,7 @@ $env:SKIP_BUILD='1'; .\dev.ps1 sh test-rpm.sh mysql84   # 빌드 생략, 저장�
 .\packages\datadog\windows\fetch-msi.ps1         # Windows MSI 최신 2개 받기 + 서명 검증 (datadog-agent7)
 .\packages\mongodb\windows\fetch-msi.ps1         # mongosh2, mongodb-tools100 MSI
 .\packages\prometheus\windows\fetch-windows.ps1  # windows-exporter0 MSI, sql-exporter0 zip (릴리스 sha256sums.txt 로 검증)
-.\dev.ps1 sh windows/build-pytool.sh mysqltop0    # *top 도구 Windows zip (postgresqltop0, mongodbtop0, mssqltop0)
+.\windows\fetch-dbtop.ps1                         # *top 도구 4개 MSI (mysqltop0, postgresqltop0, mongodbtop0, mssqltop0)
 ```
 
 검사 진행 상황은 `_build/logs/latest.progress` (단계·실패 항목·결과, 한국 시간)를 열어 보면 된다.
@@ -84,7 +84,7 @@ $env:SKIP_BUILD='1'; .\dev.ps1 sh test-rpm.sh mysql84   # 빌드 생략, 저장�
 
 ## 리눅스 서버 설치/업데이트
 
-저장소 등록 패키지(dba-release)로 등록한 뒤 `dnf install` / `dnf update` 한다 → [auto/README.md](auto/README.md#클라이언트).
+저장소 등록 패키지(dba-release)로 등록한 뒤 `yum install` / `yum update` 한다 → [auto/README.md](auto/README.md#클라이언트).
 S3 에 접속할 수 없는 서버(인터넷·S3 VPC 엔드포인트 없음)는 RPM 을 복사해 `localinstall` 한다
 → [S3 에 접속할 수 없는 서버](auto/README.md#s3-에-접속할-수-없는-서버).
 
@@ -96,7 +96,7 @@ S3 의 `windows/<저장소 ID>/` 에서 받아 SHA256(와 datadog·MongoDB MSI �
 |---|---|---|
 | datadog-agent7 | 공식 MSI | `packages/datadog/windows/install-datadog-agent.ps1 -RepoUrl <주소>` (최초 설치는 API 키 필요) |
 | mongosh2, mongodb-tools100 | 공식 MSI | `packages/mongodb/windows/install-mongodb-msi.ps1 -Repo <저장소 ID> -RepoUrl <주소>` |
-| mysqltop0, postgresqltop0, mongodbtop0, mssqltop0 | 휠 zip | `windows/install-pytool.ps1 -RepoUrl <주소>` (서버에 Python 3.9 이상 필요) |
+| mysqltop0, postgresqltop0, mongodbtop0, mssqltop0 | dbtop MSI (서명 없음, SHA256 검증) | `windows/install-dbtop.ps1 -Repo <저장소 ID> -RepoUrl <주소>` (예전 Python 판이 있으면 지움) |
 | windows-exporter0 | 공식 MSI | `packages/prometheus/windows/install-windows-exporter.ps1 -RepoUrl <주소> [-Collectors ...] [-Firewall]` (서비스 windows_exporter, 포트 9182) |
 | sql-exporter0 | 공식 zip | `packages/prometheus/windows/install-sql-exporter.ps1 -RepoUrl <주소>` (서비스 sql_exporter, 포트 9399, 설정 `C:\ProgramData\DBA\sql_exporter`) |
 

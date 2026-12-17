@@ -234,7 +234,7 @@ for rank, repo, r, cls, label, note, vendor in rows:
     if repo == "dba-release":
         default = '<span class="muted">-</span>'
     elif name_count[r["pkg"]] > 1:
-        default = f'<span title="dnf config-manager --set-enabled {e(repo)}">꺼짐 (메이저 선택)</span>'
+        default = f'<span title="yum config-manager --set-enabled {e(repo)}">꺼짐 (메이저 선택)</span>'
     else:
         default = "켜짐"
     keep = f'{r["versions"]}개 · {size(r["size"])}' if r["versions"] else "-"
@@ -266,12 +266,12 @@ else:
     w('<p class="muted">아직 자동 배포 기록이 없습니다.</p>')
 
 w(f"""<h2>서버에서 설치</h2>
-<details open><summary>Linux (dnf)</summary>
-<pre>dnf install -y {e(base)}/repos/dba-release.rpm     # 모든 저장소 + 서명 공개키 등록
-dnf install node-exporter                          # 도구·익스포터는 켜져 있음
-dnf config-manager --set-enabled mysql84           # 같은 패키지를 주는 저장소(mysql·mongodb)는 메이저 하나만 켬
-dnf install mysql
-dnf update dba-release                             # 새 저장소가 생기면</pre>
+<details open><summary>Linux (yum)</summary>
+<pre>yum install -y {e(base)}/repos/dba-release.rpm     # 모든 저장소 + 서명 공개키 등록
+yum install node-exporter                          # 도구·익스포터는 켜져 있음
+yum config-manager --set-enabled mysql84           # 같은 패키지를 주는 저장소(mysql·mongodb)는 메이저 하나만 켬
+yum install mysql
+yum update dba-release                             # 새 저장소가 생기면</pre>
 <p class="muted">저장소 하나만: <code>curl -o /etc/yum.repos.d/&lt;저장소 ID&gt;.repo {e(base)}/repos/&lt;저장소 ID&gt;.repo</code></p>
 </details>
 <p></p>

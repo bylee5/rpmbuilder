@@ -19,6 +19,9 @@ run "yum install -y --best 'mysql-$OLD_VER-${OLD_REL:-$REL}.*'"
 run "yum list installed mysql 2>/dev/null | grep -E '^mysql\.' | sed 's/^/    /'"
 check "설치 버전 $OLD_VER"                 "rpm -q --qf '%{VERSION}' mysql | grep -qx '$OLD_VER'"
 check "설치 Release ${OLD_REL:-$REL}"                  "rpm -q --qf '%{RELEASE}' mysql | grep -q '^${OLD_REL:-$REL}\.'"
+AUTOSTART_UNITS="$(pkg_units | tr "\n" " ")"
+check "서비스 유닛 있음"                       "[ -n \"$AUTOSTART_UNITS\" ]"
+check_autostart enabled "설치 시 부팅 자동 기동 등록"
 check "설치 저장소 @$REPO_ID"              "yum list installed mysql 2>/dev/null | grep -q '@$REPO_ID'"
 check "Epoch 2"                            "rpm -q --qf '%{EPOCH}' mysql | grep -qx 2"
 check "/opt/mysql/bin/mysqld"              "[ -x /opt/mysql/bin/mysqld ]"
@@ -158,6 +161,8 @@ else
 fi
 
 # ---------- 8) 업데이트 ----------
+# 운영자가 끈 자동 기동이 업데이트 뒤에도 꺼진 채로 남는지 보려고 먼저 끔
+[ -n "$AUTOSTART_UNITS" ] && run "systemctl disable -q $AUTOSTART_UNITS"
 log "8) 업데이트: yum update mysql"
 echo "# test-marker: 운영자가 수정한 설정" >> /etc/mysql/my.cnf
 OLD_SUM="$(sha256sum /opt/mysql/bin/mysqld | cut -d' ' -f1)"
@@ -166,6 +171,7 @@ run "yum update -y --best mysql"   # --best: 의존성 문제로 건너뛰지 �
 run "yum list installed mysql 2>/dev/null | grep -E '^mysql\.' | sed 's/^/    /'"
 check "설치 버전 $NEW_VER"                 "rpm -q --qf '%{VERSION}' mysql | grep -qx '$NEW_VER'"
 check "패키지가 하나만 설치됨"             "[ \$(rpm -q mysql | wc -l) -eq 1 ]"
+check_autostart disabled "업데이트가 운영자가 끈 자동 기동을 다시 켜지 않음"
 check "mysqld --version = $NEW_BIN"        "/opt/mysql/bin/mysqld --version | grep -q ' $NEW_BIN '"
 if [ "$OLD_VER" = "$NEW_VER" ]; then
   # 같은 버전의 새 Release (예: 감사 플러그인만 새로 나와 다시 빌드): 서버 바이너리는 같고 Release 가 바뀜
@@ -192,9 +198,11 @@ else
 fi
 
 # ---------- 9) 삭제 ----------
+[ -n "$AUTOSTART_UNITS" ] && run "systemctl enable -q $AUTOSTART_UNITS"   # 삭제 때 링크가 지워지는지 보려고 다시 켬
 log "9) 삭제: yum remove mysql"
 run "yum remove -y mysql"
 check "패키지 삭제됨"                      "! rpm -q mysql"
+check_no_autostart_link "삭제 후 자동 기동 링크 없음"
 check "/opt/mysql 삭제됨"                  "[ ! -e /opt/mysql/bin/mysqld ]"
 check "/usr/local/bin/mysql 링크 삭제됨"   "[ ! -e /usr/local/bin/mysql ] && [ ! -L /usr/local/bin/mysql ]"
 check "데이터 보존 (/data/mysql/data)"     "[ -d /data/mysql/data/pkgtest ]"

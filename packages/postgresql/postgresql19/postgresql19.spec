@@ -18,7 +18,7 @@
 #   yum install postgresql
 #   vi /etc/postgresql/postgresql.conf        (listen_addresses, shared_buffers 등)
 #   systemctl edit postgresql                 (initdb 옵션을 바꿀 때만: 인코딩/로캘은 초기화 후 변경 불가)
-#   systemctl enable --now postgresql         (최초 기동 시 자동 initdb)
+#   systemctl start postgresql   (부팅 자동 기동은 설치 때 등록됨)         (최초 기동 시 자동 initdb)
 #   sudo -u postgres psql                     (로컬은 peer 인증: 비밀번호 없이 OS 계정으로 접속)
 #
 # 업그레이드:
@@ -61,6 +61,8 @@ Source4:        pg_ident.conf
 Source5:        pg_hosts.conf
 
 BuildRequires:  gcc make perl bzip2 bison flex
+# 빌드 스크립트(genbki.pl 등)가 쓰는 perl 모듈. AL2023 은 perl 에 포함, Alibaba Cloud Linux 4 등은 따로 나뉨
+BuildRequires:  perl(FindBin) perl(lib) perl(File::Compare)
 BuildRequires:  readline-devel zlib-devel openssl-devel libicu-devel systemd-devel
 BuildRequires:  lz4-devel libzstd-devel libuuid-devel
 Requires(pre):  shadow-utils
@@ -82,6 +84,8 @@ Configuration: /etc/postgresql/postgresql.conf, service: postgresql.service
 make %{?_smp_mflags} world-bin
 
 %install
+# RPATH(/opt/postgresql/lib)는 의도한 것. Alibaba Cloud Linux 4 등 check-rpaths 를 켠 OS 에서 비표준 경로 오류(0x0002)로 멈추지 않게 함
+export QA_RPATHS=$(( 0x0002 ))
 make install-world-bin DESTDIR=%{buildroot}
 
 # 명령어 링크: /usr/local/bin/<명령> → /opt/postgresql/bin/<명령> (상대 경로)
@@ -129,6 +133,10 @@ if [ $1 -eq 1 ]; then
   [ -d /data/postgresql/logs ] || install -d -o postgres -g postgres -m 0750 /data/postgresql/logs
 fi
 systemctl daemon-reload >/dev/null 2>&1 || :
+# 최초 설치 때만 부팅 자동 기동 등록 (지금 기동하지는 않음). 업데이트 때는 운영자가 정한 enable/disable 을 그대로 둔다.
+if [ $1 -eq 1 ]; then
+  systemctl enable postgresql.service >/dev/null 2>&1 || :
+fi
 # 주의: 실행 중인 서버를 재시작하지 않는다. 업그레이드 후 재시작은 운영 절차로 수행.
 
 %preun

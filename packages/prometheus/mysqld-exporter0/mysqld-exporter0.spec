@@ -16,7 +16,7 @@
 # 설치 후 사용 순서:
 #   yum install mysqld-exporter
 #   (MySQL 에 모니터링 계정 생성 → /etc/mysqld-exporter/my.cnf 에 비밀번호 입력, 방법은 파일 안 설명)
-#   systemctl enable --now mysqld_exporter
+#   systemctl start mysqld_exporter   (부팅 자동 기동은 설치 때 등록됨)
 #   curl -s localhost:9104/metrics | grep '^mysql_up'      → mysql_up 1
 #
 # 업데이트: 실행 중이면 자동으로 재시작
@@ -98,6 +98,10 @@ exit 0
 
 %post
 systemctl daemon-reload >/dev/null 2>&1 || :
+# 최초 설치 때만 부팅 자동 기동 등록 (지금 기동하지는 않음). 업데이트 때는 운영자가 정한 enable/disable 을 그대로 둔다.
+if [ $1 -eq 1 ]; then
+  systemctl enable %{svc}.service >/dev/null 2>&1 || :
+fi
 
 %preun
 if [ $1 -eq 0 ]; then

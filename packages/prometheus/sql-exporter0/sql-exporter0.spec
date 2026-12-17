@@ -18,7 +18,7 @@
 # 설치 후 사용 순서:
 #   yum install sql-exporter
 #   (SQL Server 에 모니터링 계정 생성 → sql_exporter.yml 의 data_source_name 수정)
-#   systemctl enable --now sql_exporter
+#   systemctl start sql_exporter   (부팅 자동 기동은 설치 때 등록됨)
 #   curl -s localhost:9399/metrics | grep '^mssql_up'
 #
 # 업데이트: 실행 중이면 자동으로 재시작
@@ -100,6 +100,10 @@ exit 0
 
 %post
 systemctl daemon-reload >/dev/null 2>&1 || :
+# 최초 설치 때만 부팅 자동 기동 등록 (지금 기동하지는 않음). 업데이트 때는 운영자가 정한 enable/disable 을 그대로 둔다.
+if [ $1 -eq 1 ]; then
+  systemctl enable %{svc}.service >/dev/null 2>&1 || :
+fi
 
 %preun
 if [ $1 -eq 0 ]; then

@@ -18,7 +18,7 @@
 #   yum install mongodb
 #   vi /etc/mongodb/mongod.conf     (bindIp, replSetName 등 확인)
 #   (복제 멤버는 첫 멤버의 /etc/mongodb/keyfile 을 복사해 모두 같은 키 사용)
-#   systemctl enable --now mongod   (데이터 파일은 첫 기동 시 자동 생성)
+#   systemctl start mongod   (부팅 자동 기동은 설치 때 등록됨)   (데이터 파일은 첫 기동 시 자동 생성)
 #   mongosh                          (같은 서버에서 접속 → replica set 초기화 → 첫 관리자 계정 생성)
 #     rs.initiate({_id: "rs0", members: [{_id: 0, host: "<서버 IP>:27017"}]})
 #     use admin
@@ -167,6 +167,10 @@ if [ ! -e %{_sysconfdir}/mongodb/keyfile ]; then
   chmod 0400 %{_sysconfdir}/mongodb/keyfile
 fi
 systemctl daemon-reload >/dev/null 2>&1 || :
+# 최초 설치 때만 부팅 자동 기동 등록 (지금 기동하지는 않음). 업데이트 때는 운영자가 정한 enable/disable 을 그대로 둔다.
+if [ $1 -eq 1 ]; then
+  systemctl enable mongod.service >/dev/null 2>&1 || :
+fi
 # 주의: 실행 중인 서버를 재시작하지 않는다. 업그레이드 후 재시작은 운영 절차로 수행.
 
 %posttrans

@@ -20,7 +20,7 @@
 #   yum install alertmanager
 #   vi /etc/alertmanager/alertmanager.yml     (route, receivers 에 Slack/메일 등 수신처 입력)
 #   amtool check-config /etc/alertmanager/alertmanager.yml
-#   systemctl enable --now alertmanager
+#   systemctl start alertmanager   (부팅 자동 기동은 설치 때 등록됨)
 #   설정 변경 반영: systemctl reload alertmanager
 #   Prometheus 연결: prometheus.yml 의 alerting.alertmanagers 에 localhost:9093 추가
 #
@@ -112,6 +112,10 @@ if [ $1 -eq 1 ]; then
   [ -d %{data_dir} ] || install -d -o %{svc_user} -g %{svc_user} -m 0750 %{data_dir}
 fi
 systemctl daemon-reload >/dev/null 2>&1 || :
+# 최초 설치 때만 부팅 자동 기동 등록 (지금 기동하지는 않음). 업데이트 때는 운영자가 정한 enable/disable 을 그대로 둔다.
+if [ $1 -eq 1 ]; then
+  systemctl enable %{svc}.service >/dev/null 2>&1 || :
+fi
 # 주의: 실행 중인 서버를 재시작하지 않는다. 업그레이드 후 재시작은 운영 절차로 수행.
 
 %preun

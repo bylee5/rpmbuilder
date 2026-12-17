@@ -19,7 +19,7 @@
 # 설치 후 사용 순서:
 #   yum install grafana
 #   vi /etc/grafana/grafana.ini      (필요하면 포트, 외부 주소 root_url, DB 등)
-#   systemctl enable --now grafana-server
+#   systemctl start grafana-server   (부팅 자동 기동은 설치 때 등록됨)
 #   http://<서버>:3000  → admin / admin 으로 첫 로그인 후 비밀번호 변경
 #
 # 업데이트: 실행 중인 서버를 재시작하지 않는다 (DB 서버와 같은 규칙).
@@ -113,6 +113,10 @@ if [ $1 -eq 1 ]; then
   done
 fi
 systemctl daemon-reload >/dev/null 2>&1 || :
+# 최초 설치 때만 부팅 자동 기동 등록 (지금 기동하지는 않음). 업데이트 때는 운영자가 정한 enable/disable 을 그대로 둔다.
+if [ $1 -eq 1 ]; then
+  systemctl enable %{svc}.service >/dev/null 2>&1 || :
+fi
 # 주의: 실행 중인 서버를 재시작하지 않는다. 업그레이드 후 재시작은 운영 절차로 수행.
 
 %posttrans

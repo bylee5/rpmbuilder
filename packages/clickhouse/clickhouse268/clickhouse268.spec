@@ -27,7 +27,7 @@
 #     printf '<clickhouse><users><default><password remove="1"/><password_sha256_hex>%s</password_sha256_hex></default></users></clickhouse>\n' "$H" \
 #       > /etc/clickhouse-server/users.d/default-password.xml
 #     chown root:clickhouse /etc/clickhouse-server/users.d/default-password.xml; chmod 640 /etc/clickhouse-server/users.d/default-password.xml
-#   systemctl enable --now clickhouse-server
+#   systemctl start clickhouse-server   (부팅 자동 기동은 설치 때 등록됨)
 #   clickhouse-client --password
 #   외부 접속: config.d/listen.xml 에 <clickhouse><listen_host>0.0.0.0</listen_host></clickhouse>,
 #              users.d 에서 사용자별 <networks> 를 지정 (dba-users.xml 이 default 는 로컬로 막아 둠)
@@ -134,6 +134,10 @@ if [ $1 -eq 1 ]; then
   done
 fi
 systemctl daemon-reload >/dev/null 2>&1 || :
+# 최초 설치 때만 부팅 자동 기동 등록 (지금 기동하지는 않음). 업데이트 때는 운영자가 정한 enable/disable 을 그대로 둔다.
+if [ $1 -eq 1 ]; then
+  systemctl enable %{svc}.service >/dev/null 2>&1 || :
+fi
 # 주의: 실행 중인 서버를 재시작하지 않는다. 업그레이드 후 재시작은 운영 절차로 수행.
 
 %preun

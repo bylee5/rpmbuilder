@@ -6,10 +6,13 @@ ROOT_DIR="$(cd "$AUTO_DIR/.." && pwd)"
 # ---------- 설정 ----------
 # 서버 설정 파일 (git 에 없음). 예시는 auto/auto.conf.example
 AUTO_CONF="${AUTO_CONF:-/etc/dba-repo/auto.conf}"
+# 환경변수로 준 TARGET_OS 가 설정 파일보다 우선 (run-daily.sh 가 OS 마다 TARGET_OS=<os> 로 실행)
+_TARGET_OS_ENV="${TARGET_OS:-}"
 [ -f "$AUTO_CONF" ] && . "$AUTO_CONF"
 BUCKET="${BUCKET:-dba-repo}"
 REGION="${REGION:-ap-northeast-2}"
-TARGET_OS="${TARGET_OS:-al2023}"
+TARGET_OS="${_TARGET_OS_ENV:-${TARGET_OS:-al2023}}"
+EXTRA_OS="${EXTRA_OS:-}"     # 기본 OS 다음에 함께 처리할 OS (공백 구분, 예: alinux4 → targets-alinux4.conf)
 ARCH="${ARCH:-x86_64}"
 BASE_URL="${BASE_URL:-https://$BUCKET.s3.$REGION.amazonaws.com}"
 STATE_DIR="${STATE_DIR:-/var/lib/dba-repo}"          # S3 저장소 사본, 작업 공간
@@ -17,12 +20,31 @@ LOG_DIR="${LOG_DIR:-/var/log/dba-repo}"
 GPG_NAME="${GPG_NAME:-DBA Package Signing}"         # 서명 키 (gpg 의 이름 또는 키 ID)
 GPG_KEY_FILE_NAME="${GPG_KEY_FILE_NAME:-RPM-GPG-KEY-DBA}"
 SLACK_WEBHOOK_FILE="${SLACK_WEBHOOK_FILE:-/etc/dba-repo/slack-webhook}"
-TARGETS_FILE="${TARGETS_FILE:-$AUTO_DIR/targets.conf}"
+# 대상 목록: 기본 OS(al2023)는 targets.conf, 다른 OS 는 targets-<os>.conf (예: targets-alinux4.conf)
+if [ "$TARGET_OS" = al2023 ]; then TARGETS_FILE="${TARGETS_FILE:-$AUTO_DIR/targets.conf}"
+else TARGETS_FILE="${TARGETS_FILE:-$AUTO_DIR/targets-$TARGET_OS.conf}"; fi
 HOLD_FILE="${HOLD_FILE:-/etc/dba-repo/hold}"         # 있으면 전체 보류, hold-<저장소 ID> 는 그 저장소만
 MODE="${MODE:-notify}"                               # notify: 확인·알림만 / publish: 빌드·검사·S3 배포까지
 
 S3_YUM="s3://$BUCKET/yum/$TARGET_OS/$ARCH"
 MIRROR_DIR="$STATE_DIR/yum/$TARGET_OS/$ARCH"
+
+# ---------- Alibaba Cloud OSS 사본 (선택) ----------
+# OSS_OS 에 있는 OS 의 저장소는 S3 에 올린 뒤 같은 내용을 OSS 에도 올린다 (알리바바 서버가 S3 대신 OSS 를 읽음).
+# 업로드는 ossutil (자격 증명은 ossutil 설정 파일, git 에 넣지 않음). OSS_BUCKET 이 비어 있으면 사용 안 함.
+OSS_BUCKET="${OSS_BUCKET:-}"
+OSS_REGION="${OSS_REGION:-cn-hangzhou}"
+OSS_OS="${OSS_OS:-alinux4}"                                         # 공백으로 구분
+OSS_ENDPOINT="${OSS_ENDPOINT:-https://oss-$OSS_REGION.aliyuncs.com}"  # 업로드용 (빌드 서버 → OSS, 공개 엔드포인트)
+OSS_BASE_URL="${OSS_BASE_URL:-https://$OSS_BUCKET.oss-$OSS_REGION-internal.aliyuncs.com}"  # 클라이언트용 (같은 리전 내부 엔드포인트)
+OSSUTIL="${OSSUTIL:-ossutil}"
+OSSUTIL_CONFIG="${OSSUTIL_CONFIG:-/etc/dba-repo/ossutil.conf}"     # AccessKey 가 든 ossutil 설정 파일 (0600)
+oss_enabled() { [ -n "$OSS_BUCKET" ] && [[ " $OSS_OS " == *" $TARGET_OS "* ]]; }
+
+# 이 OS 의 클라이언트가 읽는 주소 (.repo 의 baseurl·gpgkey, dba-release)
+if oss_enabled; then CLIENT_BASE_URL="${OSS_BASE_URL%/}"; else CLIENT_BASE_URL="${BASE_URL%/}"; fi
+# .repo·dba-release.rpm 고정 주소: 기본 OS 는 repos/, 다른 OS 는 repos/<os>/ (같은 저장소 ID 가 OS 마다 있으므로)
+if [ "$TARGET_OS" = al2023 ]; then REPOS_PREFIX="repos"; else REPOS_PREFIX="repos/$TARGET_OS"; fi
 
 # ---------- 출력 ----------
 log()  { printf '[%s] %s\n' "$(date '+%F %T')" "$*" >&2; }

@@ -3,21 +3,21 @@
 #   이름     : dba-release (noarch)
 #   Epoch    : 2      → 사내 패키지 규칙
 #   Version  : 만든 날짜 (YYYYMMDD), Release: 같은 날 다시 만들면 1씩 증가
-#   저장소   : dba-release (자기 자신도 저장소로 등록 → dnf update 로 새 저장소 목록을 받음)
+#   저장소   : dba-release (자기 자신도 저장소로 등록 → yum update 로 새 저장소 목록을 받음)
 #
 # 구성
 #   /etc/yum.repos.d/<저장소 ID>.repo        저장소마다 하나 (S3 에 있는 저장소 전부)
 #   /etc/pki/rpm-gpg/RPM-GPG-KEY-DBA         패키지 서명 공개키 (gpgkey=file://...)
 #   baseurl 은 $basearch 를 쓰므로 OS 아키텍처에 맞는 저장소를 봄
 #   S3 에 저장소가 있는 아키텍처(repo_arches, 기본 x86_64)가 아닌 서버에는 설치하지 않음 (%pre 에서 중단):
-#   없는 aarch64 저장소를 켜 두면 skip_if_unavailable=False(기본값) 때문에 그 서버의 dnf 명령이 전부 실패한다.
+#   없는 aarch64 저장소를 켜 두면 skip_if_unavailable=False(기본값) 때문에 그 서버의 yum 명령이 전부 실패한다.
 #   ARM 저장소를 만들면 build-release.sh 가 넘기는 ARCH 에 aarch64 를 더한다.
 #
 # 켜짐/꺼짐 규칙
 #   같은 패키지 이름을 주는 저장소가 여럿이면(mysql84·mysql97·mysql2610 → mysql,
-#   mongodb83·mongodb90 → mongodb) 모두 꺼 둔다. 켜 두면 dnf 가 가장 높은 메이저를 골라
+#   mongodb83·mongodb90 → mongodb) 모두 꺼 둔다. 켜 두면 yum 이 가장 높은 메이저를 골라
 #   의도하지 않은 메이저 업그레이드가 일어나기 때문. 서버에서 하나만 켠다:
-#     dnf config-manager --set-enabled mysql84
+#     yum config-manager --set-enabled mysql84
 #   나머지(도구, 익스포터 등)는 켜짐.
 #   .repo 파일은 %config(noreplace): 서버에서 켜고 끈 상태는 업데이트해도 유지.
 #
@@ -54,7 +54,7 @@ Source1:        repos.list
 Registers the DBA YUM repositories (%{target_os}, base URL %{base_url})
 and installs the package signing key %{key_file}.
 Repositories that ship the same package name (e.g. mysql84 / mysql97)
-are disabled; enable one with: dnf config-manager --set-enabled <repo>
+are disabled; enable one with: yum config-manager --set-enabled <repo>
 
 %prep
 # 빌드 재료 확인: 공개키가 실제 PGP 공개키인지
@@ -73,7 +73,7 @@ while read -r id en pkg; do
     echo "# $id : 사내 DBA 패키지 저장소 (dba-release 패키지가 설치)"
     if [ "$en" = 0 ]; then
       echo "#   기본 꺼짐: 같은 패키지($pkg)를 주는 저장소가 여럿이라 서버에서 하나만 켭니다."
-      echo "#   켜기: dnf config-manager --set-enabled $id"
+      echo "#   켜기: yum config-manager --set-enabled $id"
     fi
     echo "[$id]"
     echo "name=DBA $id (%{target_os} \$basearch)"
@@ -88,12 +88,12 @@ done < %{SOURCE1}
 [ -s repofiles.list ] || { echo "repos.list 에 저장소가 없습니다"; exit 1; }
 
 %pre
-# 저장소가 없는 아키텍처(예: ARM)에 설치하면 켜진 .repo 가 없는 주소를 가리켜 dnf 전체가 실패하므로 여기서 중단
+# 저장소가 없는 아키텍처(예: ARM)에 설치하면 켜진 .repo 가 없는 주소를 가리켜 yum 전체가 실패하므로 여기서 중단
 arch="$(uname -m)"
 case " %{repo_arches} " in
   *" $arch "*) ;;
   *) echo "dba-release: $arch 용 DBA 저장소가 없어 설치하지 않습니다 (지원: %{repo_arches})." >&2
-     echo "            설치하면 이 서버의 dnf 명령이 모두 실패합니다. DBA 팀에 문의하세요." >&2
+     echo "            설치하면 이 서버의 yum 명령이 모두 실패합니다. DBA 팀에 문의하세요." >&2
      exit 1 ;;
 esac
 
