@@ -48,7 +48,7 @@
 #   (../common/test-env.sh 의 build_defines). 아래 값은 직접 build-rpm.sh 를 쓰거나 확인에 실패했을 때의 기본값.
 #   빼고 빌드: --without server_audit
 %bcond_without server_audit
-%{!?audit_ver:%global audit_ver 0.6.0}
+%{!?audit_ver:%global audit_ver 0.7.0}
 
 # --- 미리 빌드된 바이너리 처리 ---
 # debuginfo 패키지 생성 안 함

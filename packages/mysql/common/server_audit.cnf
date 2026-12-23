@@ -12,7 +12,8 @@ loose-server-audit                  = FORCE_PLUS_PERMANENT
 # 기본은 비활성화 (플러그인은 적재된 상태). 켜기: SET GLOBAL server_audit_logging = ON (재기동 불필요)
 #   재기동 후에도 유지하려면 이 값을 ON 으로 변경
 loose-server_audit_logging          = OFF
-# 기록할 이벤트: CONNECT, QUERY, QUERY_DDL, QUERY_DML, QUERY_DML_NO_SELECT, QUERY_DML_SELECT(SELECT 만, 플러그인 0.6.0 부터), QUERY_DCL (쉼표 구분)
+# 기록할 이벤트: CONNECT, QUERY, QUERY_DDL, QUERY_DML, QUERY_DML_NO_SELECT, QUERY_DML_SELECT(SELECT 만, 플러그인 0.6.0 부터), QUERY_DCL,
+#               QUERY_SYNTAX_ERROR(구문 오류로 실패한 문장, 종류와 관계없이. 플러그인 0.7.0 부터) (쉼표 구분)
 loose-server_audit_events           = CONNECT
 loose-server_audit_file_path        = /data/mysql/logs/audit.log
 # 100MB 마다 로테이션, 9개 보관 (최대 약 1GB)
