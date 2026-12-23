@@ -6,6 +6,11 @@
 사내 패키지 규칙: 제품 이름 그대로(`mysql`, `mongodb` ...), `Epoch: 2`, `Release: N.DBA`,
 `/opt/<제품>` 설치 + `/usr/local/bin` 링크, 설정은 `/etc/<제품>/` (noreplace), 데이터는 `/data/<제품>/`.
 
+## 문서
+
+- [개요](docs/overview.md) · [구조와 자동 배포](docs/architecture.md) · [운영자 매뉴얼](docs/operator-manual.md) (서버 설치·설정·업데이트·트러블슈팅)
+  · [알리바바 클라우드](docs/alibaba-cloud.md) · [남은 일](docs/todo.md) — 목차 [docs/README.md](docs/README.md)
+
 ## 현황 페이지
 
 매일 자동 확인이 끝나면 저장소 현황을 HTML 한 장으로 만들어 S3 에 올린다 → `<BASE_URL>/status/index.html`
@@ -28,7 +33,8 @@ rpmbuilder/
 ├─ dev.ps1                 Windows(Docker Desktop)에서 위 스크립트 실행
 ├─ dev/Dockerfile          dev.ps1 이 쓰는 개발 환경 이미지
 ├─ catalog.yaml            대상 제품 목록과 원본 정보
-├─ docs/images/            README 그림 (현황 페이지 화면)
+├─ docs/                   개요·구조·운영자 매뉴얼 등 안내 문서 (docs/README.md 목차)
+│  └─ images/              README 그림 (현황 페이지 화면)
 ├─ packages/
 │  ├─ <제품>/
 │  │  ├─ common/           같은 제품의 공통 파일 (서비스, 설정, 검사 스크립트)
@@ -87,6 +93,7 @@ $env:SKIP_BUILD='1'; .\dev.ps1 sh test-rpm.sh mysql84   # 빌드 생략, 저장�
 ## 리눅스 서버 설치/업데이트
 
 저장소 등록 패키지(dba-release)로 등록한 뒤 `yum install` / `yum update` 한다 → [auto/README.md](auto/README.md#클라이언트).
+제품별 첫 기동·설정·롤백·트러블슈팅은 [운영자 매뉴얼](docs/operator-manual.md).
 S3 에 접속할 수 없는 서버(인터넷·S3 VPC 엔드포인트 없음)는 RPM 을 복사해 `localinstall` 한다
 → [S3 에 접속할 수 없는 서버](auto/README.md#s3-에-접속할-수-없는-서버).
 
