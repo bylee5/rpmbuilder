@@ -52,6 +52,8 @@ if start_pg; then
   check "log_timezone = Asia/Seoul"        "$PSQL -c 'SHOW log_timezone' | grep -qx Asia/Seoul"
   check "pg_stat_statements 로드됨"        "$PSQL -c 'SHOW shared_preload_libraries' | grep -q pg_stat_statements"
   check "로그 파일 생성 (/data/postgresql/logs)" "ls /data/postgresql/logs/postgresql-*.log"
+  check "log_line_prefix = '%t:%r:%u@%d:[%p]: '" "$PSQL -c 'SHOW log_line_prefix' | grep -qxF '%t:%r:%u@%d:[%p]: '"
+  check "로그 줄 형식 (시각 KST:호스트:사용자@DB:[PID]:)" "grep -qE '^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2} KST:[^:]*:[^@]*@[^:]*:\[[0-9]+\]: LOG: ' /data/postgresql/logs/postgresql-*.log"
   run "$PSQL -c 'CREATE DATABASE pkgtest' >/dev/null"
   run "$PSQL -d pkgtest -c \"CREATE EXTENSION \\\"uuid-ossp\\\"; CREATE EXTENSION pg_stat_statements; CREATE TABLE t (v text); INSERT INTO t VALUES ('$OLD_VER')\" >/dev/null"
   check "확장 동작 (uuid_generate_v4)"     "$PSQL -d pkgtest -c 'SELECT uuid_generate_v4()' | grep -qE '^[0-9a-f-]{36}\$'"
