@@ -20,6 +20,14 @@
 
 ## 1. 개요
 
+### 구성도
+
+![AWS 구성도](images/architecture-aws.png)
+
+![Alibaba Cloud 구성도](images/architecture-alibaba.png)
+
+*빌드 · 서명은 AWS 빌드 서버 한 곳에서만 하고, 알리바바 OSS 는 S3 의 사본이다. 자세한 흐름은 [구조와 자동 배포](architecture.md).*
+
 ### 저장소 구조
 
 ```
