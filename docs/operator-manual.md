@@ -477,6 +477,10 @@ dbactl agent list          # <서버 이름>  <env>  online
 
 주소: `https://<버킷>.s3.<리전>.amazonaws.com/status/index.html` (저장소와 같은 접근 범위, 읽기 전용, 매일 03:00 KST 자동 배포 후 갱신)
 
+![현황 페이지 화면](images/status-page.png)
+
+*현황 페이지 화면 (예시 데이터, 2026-12-10 기준 — 지금 버전과 다름)*
+
 | 표시 | 뜻 |
 | --- | --- |
 | 최신 | S3 최신 = 벤더 최신 |
