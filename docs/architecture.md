@@ -4,6 +4,12 @@
 
 ## 1. 구조
 
+![AWS 구성도](images/architecture-aws.png)
+
+![Alibaba Cloud 구성도](images/architecture-alibaba.png)
+
+*구성도 원본: [architecture-aws.drawio](images/architecture-aws.drawio), [architecture-alibaba.drawio](images/architecture-alibaba.drawio) (draw.io 로 편집)*
+
 ```
 벤더 tarball ─▶ build-rpm.sh ─▶ test-rpm.sh ─────────────▶ publish-s3.sh ─▶ S3 YUM 저장소
               (대상 OS 컨테이너   (깨끗한 컨테이너에서            (GPG 서명,
