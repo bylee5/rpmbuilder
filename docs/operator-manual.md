@@ -395,6 +395,7 @@ yum update --exclude=mysql                         # 이번 업데이트에서 �
 ### 6.3 롤백
 
 옛 버전 RPM 은 저장소에서 지우지 않으므로 `yum downgrade` 로 되돌릴 수 있다.
+(보관 정책 정리를 켜면 패키지마다 최근 5개 버전만 남는다. 기본은 꺼짐 — [auto/README.md — 보관 정책](../auto/README.md#보관-정책-prune))
 
 ```bash
 yum downgrade mysql-2:8.4.13.1-9.DBA

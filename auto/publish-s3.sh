@@ -13,6 +13,9 @@
 #                                                  (기본: S3 에 있는 저장소 전부. 새 저장소를 올린 뒤 실행)
 #   auto/publish-s3.sh windows <저장소 ID> [폴더]   Windows 배포물(dist/windows/<저장소 ID>: MSI 또는 zip)을
 #                                                  s3://<버킷>/windows/<저장소 ID>/ 에 올림 (아래 참고)
+#   auto/publish-s3.sh prune [--delete|--dry-run] [저장소 ID...]
+#                                                  보관 정책: 오래된 RPM 정리 (기본: 확인만, 아무것도 지우지 않음)
+#                                                  --delete 또는 PRUNE_DELETE=1 일 때만 정리 (아래 보관 정책 참고)
 #
 # windows: SHA256SUMS 로 로컬 파일을 확인한 뒤 S3 에 없는 파일만 올리고(같은 이름의 다른 파일이면 중단),
 #   SHA256SUMS → LATEST 순서로 올린다. 서버용 설치 스크립트(install-*.ps1)도 같은 폴더에 올린다 (항상 최신으로 교체).
@@ -20,7 +23,12 @@
 #
 # 올리는 순서 (yum 이 반쯤 갱신된 저장소를 읽지 않도록):
 #   1) RPM  2) repodata 의 데이터 파일  3) repomd.xml  4) repomd.xml.asc  5) repos/<저장소 ID>.repo
-#   옛 repodata 파일은 2일이 지나면 지움 (메타데이터를 캐시한 클라이언트 보호). RPM 은 지우지 않음.
+#   옛 repodata 파일은 2일이 지나면 지움 (메타데이터를 캐시한 클라이언트 보호). RPM 은 prune 으로만 지움.
+#
+# 보관 정책 (prune): 패키지마다 최근 버전 KEEP_VERSIONS(기본 5)개, 버전마다 가장 높은 Release 하나
+#   (최신 버전은 직전 Release 도 하나 더)만 남긴다. 정리는 두 단계:
+#   1) 지울 RPM 을 뺀 repodata 를 올림  2) PRUNE_DELAY_HOURS(기본 24) 뒤 다음 prune 때 파일 삭제 (S3, OSS 사본)
+#   stdout: candidate|expire|deleted <TAB> 저장소 <TAB> 파일 <TAB> 크기  (run-daily.sh 가 요약에 씀)
 #
 # S3 구조:  s3://<버킷>/yum/<os>/<arch>/<저장소 ID>/   RPM + repodata/
 #           s3://<버킷>/repos/<os>/<저장소 ID>.repo, repos/<os>/dba-release.rpm   기본 OS(al2023) 밖의 OS
@@ -41,10 +49,21 @@ for c in "${need[@]}"; do
   command -v "$c" >/dev/null || die "$c 가 필요합니다 (README 의 서버 준비 참고)"
 done
 
+# ---------- 보관 정책 (prune) 설정 ----------
+KEEP_VERSIONS="${KEEP_VERSIONS:-5}"            # 저장소마다 남길 버전 수 (저장소별: KEEP_VERSIONS_<저장소 ID, - 는 _>)
+PRUNE_DELETE="${PRUNE_DELETE:-0}"              # 1 이면 실제로 정리 (기본: 확인만)
+PRUNE_DELAY_HOURS="${PRUNE_DELAY_HOURS:-24}"   # repodata 에서 뺀 뒤 파일을 지우기까지 기다리는 시간
+PENDING_DIR="$STATE_DIR/prune-pending/$TARGET_OS/$ARCH"   # <저장소 ID> 파일: "<시각> <파일> <크기>" (지울 예정)
+
 # ---------- S3 저장소를 로컬 사본으로 받기 (RPM 포함, 지우지 않음) ----------
+# 지울 예정(prune)인 RPM 은 받지 않음 → repodata 에 다시 들어가지 않음
 pull() {  # pull <저장소 ID>
+  local ex=() n
   mkdir -p "$MIRROR_DIR/$1"
-  aws s3 sync "$S3_YUM/$1/" "$MIRROR_DIR/$1/" --only-show-errors
+  if [ -f "$PENDING_DIR/$1" ]; then
+    while read -r _ n _; do [ -n "$n" ] && ex+=(--exclude "$n"); done < "$PENDING_DIR/$1"
+  fi
+  aws s3 sync "$S3_YUM/$1/" "$MIRROR_DIR/$1/" --only-show-errors ${ex[@]+"${ex[@]}"}
 }
 
 s3_exists() { aws s3api head-object --bucket "$BUCKET" --key "$1" >/dev/null 2>&1; }
@@ -149,27 +168,144 @@ publish() {  # publish <저장소 ID> <skip|fail: S3 에 이미 있을 때> <rpm
   sign_rpms "${new[@]}"
   cp "${new[@]}" "$MIRROR_DIR/$repo/"
 
-  log "저장소 목록 갱신: $repo"
-  createrepo_c --update -q "$MIRROR_DIR/$repo"
-  rm -f "$MIRROR_DIR/$repo/repodata/repomd.xml.asc"
-  gpg --batch --yes --local-user "$GPG_NAME" --detach-sign --armor "$MIRROR_DIR/$repo/repodata/repomd.xml"
+  update_repodata "$repo"
 
   log "업로드: $S3_YUM/$repo/"
   for f in "${new[@]}"; do
     aws s3 cp "$f" "$S3_YUM/$repo/$(basename "$f")" --only-show-errors
     log "    $(basename "$f")"
   done
-  aws s3 sync "$MIRROR_DIR/$repo/repodata/" "$S3_YUM/$repo/repodata/" --only-show-errors \
-    --exclude 'repomd.xml' --exclude 'repomd.xml.asc'
-  aws s3 cp "$MIRROR_DIR/$repo/repodata/repomd.xml" "$S3_YUM/$repo/repodata/repomd.xml" \
-    --only-show-errors --cache-control no-cache
-  aws s3 cp "$MIRROR_DIR/$repo/repodata/repomd.xml.asc" "$S3_YUM/$repo/repodata/repomd.xml.asc" \
-    --only-show-errors --cache-control no-cache
+  upload_repodata "$repo"
   if oss_enabled; then oss_put_key; oss_sync_repo "$repo"; fi
   upload_repofile "$repo"
   prune_repodata "$repo"
   rm -rf "$stage"
   log "완료: $repo (${#new[@]}개)"
+}
+
+# 로컬 사본(MIRROR_DIR)의 RPM 으로 repodata 를 다시 만들고 repomd.xml 에 서명
+update_repodata() {  # update_repodata <저장소 ID>
+  log "저장소 목록 갱신: $1"
+  createrepo_c --update -q "$MIRROR_DIR/$1"
+  rm -f "$MIRROR_DIR/$1/repodata/repomd.xml.asc"
+  gpg --batch --yes --local-user "$GPG_NAME" --detach-sign --armor "$MIRROR_DIR/$1/repodata/repomd.xml"
+}
+# repodata 업로드: 데이터 파일 → repomd.xml → repomd.xml.asc
+upload_repodata() {  # upload_repodata <저장소 ID>
+  aws s3 sync "$MIRROR_DIR/$1/repodata/" "$S3_YUM/$1/repodata/" --only-show-errors \
+    --exclude 'repomd.xml' --exclude 'repomd.xml.asc'
+  aws s3 cp "$MIRROR_DIR/$1/repodata/repomd.xml" "$S3_YUM/$1/repodata/repomd.xml" \
+    --only-show-errors --cache-control no-cache
+  aws s3 cp "$MIRROR_DIR/$1/repodata/repomd.xml.asc" "$S3_YUM/$1/repodata/repomd.xml.asc" \
+    --only-show-errors --cache-control no-cache
+}
+
+# ---------- 보관 정책 (prune) ----------
+# 남기는 RPM (패키지 이름마다):
+#   - 최근 버전 KEEP_VERSIONS 개, 버전마다 가장 높은 Release 하나
+#   - 최신 버전은 직전 Release 도 하나 더 (재빌드가 잘못됐을 때 되돌리기용)
+# 정리 순서 (yum 이 캐시한 메타데이터가 가리키는 파일을 바로 지우지 않도록):
+#   1) 지울 RPM 을 뺀 repodata 를 올리고 지울 예정 목록($PENDING_DIR)에 기록
+#   2) PRUNE_DELAY_HOURS 가 지난 뒤 다음 prune 때 S3 (OSS 사본) 의 파일을 지움
+PLAN_PY='
+import re, sys
+from collections import defaultdict
+from functools import cmp_to_key
+keep_n = int(sys.argv[1])
+def vercmp(a, b):  # rpmvercmp 와 같은 규칙 (숫자 > 문자, ~ 는 가장 낮음)
+    sa, sb = re.findall(r"~|\d+|[A-Za-z]+", a), re.findall(r"~|\d+|[A-Za-z]+", b)
+    for x, y in zip(sa, sb):
+        if x == "~" or y == "~":
+            if x != y: return -1 if x == "~" else 1
+            continue
+        if x.isdigit() != y.isdigit(): return 1 if x.isdigit() else -1
+        if x.isdigit(): x, y = int(x), int(y)
+        if x != y: return 1 if x > y else -1
+    if len(sa) == len(sb): return 0
+    longer, sign = (sa, 1) if len(sa) > len(sb) else (sb, -1)
+    return -sign if longer[min(len(sa), len(sb))] == "~" else sign
+key = cmp_to_key(vercmp)
+pat = re.compile(r"^(.+)-([^-]+)-([^-]+)\.([^.]+)\.rpm$")
+pkgs = defaultdict(list); out = []
+for line in sys.stdin:
+    size, name = line.split()
+    m = pat.match(name)
+    if not m: out.append(("keep", size, name)); continue   # 이름을 해석할 수 없으면 남김
+    pkgs[m.group(1)].append((m.group(2), m.group(3), size, name))
+for files in pkgs.values():
+    vers = sorted({v for v, _, _, _ in files}, key=key, reverse=True)
+    keep = set()
+    for i, v in enumerate(vers[:keep_n]):
+        rels = sorted({r for vv, r, _, _ in files if vv == v}, key=key, reverse=True)
+        keep.update((v, r) for r in rels[:2 if i == 0 else 1])
+    for v, r, size, name in files:
+        out.append(("keep" if (v, r) in keep else "del", size, name))
+for a, s, n in sorted(out, key=lambda t: t[2]): print(a, s, n)
+'
+mb() { awk -v b="$1" 'BEGIN { printf "%.1f MB", b/1048576 }'; }
+
+# 지울 예정인 RPM 중 PRUNE_DELAY_HOURS 가 지난 것을 지움 (현재 repodata 에 없는 것만)
+prune_pending() {  # prune_pending <저장소 ID> <run|dry>
+  local repo="$1" act="$2" f="$PENDING_DIR/$1" now t name size primary left
+  [ -s "$f" ] || return 0
+  now="$(date +%s)"
+  if [ "$act" = run ]; then
+    primary="$(sed -n 's|.*href="\(repodata/[^"]*-primary\.xml\.gz\)".*|\1|p' "$MIRROR_DIR/$repo/repodata/repomd.xml" | head -1)"
+    [ -n "$primary" ] && [ -f "$MIRROR_DIR/$repo/$primary" ] || die "repodata 없음: $MIRROR_DIR/$repo (pull 먼저)"
+  fi
+  left="$(mktemp)"
+  while read -r t name size; do
+    [ -n "$name" ] || continue
+    if [ $(( now - t )) -lt $(( PRUNE_DELAY_HOURS * 3600 )) ]; then
+      log "    대기: $name (repodata 에서 뺀 지 $(( (now - t) / 3600 ))시간, ${PRUNE_DELAY_HOURS}시간 뒤 삭제)"
+      echo "$t $name $size" >> "$left"; continue
+    fi
+    if [ "$act" = dry ]; then
+      log "    삭제할 파일 (repodata 에서 이미 뺌): $name ($(mb "$size"))"
+      printf 'expire\t%s\t%s\t%s\n' "$repo" "$name" "$size"
+      echo "$t $name $size" >> "$left"; continue
+    fi
+    if gzip -dc "$MIRROR_DIR/$repo/$primary" | grep -qF "href=\"$name\""; then
+      log "    [경고] 현재 repodata 에 있어 지우지 않음 (목록에서 뺌): $name"; continue
+    fi
+    aws s3 rm "$S3_YUM/$repo/$name" --only-show-errors || die "S3 삭제 실패: $name"
+    oss_enabled && { oss rm -f "oss://$OSS_BUCKET/yum/$TARGET_OS/$ARCH/$repo/$name" >/dev/null || die "OSS 삭제 실패: $name"; }
+    log "    삭제: $name ($(mb "$size"))"
+    printf 'deleted\t%s\t%s\t%s\n' "$repo" "$name" "$size"
+  done < "$f"
+  if [ -s "$left" ]; then mv "$left" "$f"; else rm -f "$left" "$f"; fi
+}
+
+prune_repo() {  # prune_repo <저장소 ID> <run|dry>
+  local repo="$1" act="$2" keep v plan a size name f del=() total=0 n=0 kept=0 pend=""
+  v="KEEP_VERSIONS_${repo//-/_}"; keep="${!v:-$KEEP_VERSIONS}"
+  [[ "$keep" =~ ^[1-9][0-9]*$ ]] || die "$v / KEEP_VERSIONS 는 1 이상의 정수: $keep"
+  [ -f "$PENDING_DIR/$repo" ] && pend="$(awk '{print $2}' "$PENDING_DIR/$repo")"
+  plan="$(aws s3 ls "$S3_YUM/$repo/" | awk '$4 ~ /\.rpm$/ {print $3, $4}' \
+          | while read -r size name; do grep -qxF "$name" <<<"$pend" || echo "$size $name"; done \
+          | python3 -c "$PLAN_PY" "$keep")"
+  while read -r a size name; do
+    [ -n "$name" ] || continue
+    if [ "$a" = del ]; then del+=("$name"); total=$(( total + size )); n=$((n+1))
+      printf 'candidate\t%s\t%s\t%s\n' "$repo" "$name" "$size"
+    else kept=$((kept+1)); fi
+  done <<<"$plan"
+  log "$repo: 남김 ${kept}개 (최근 버전 ${keep}개), 정리 대상 ${n}개 ($(mb "$total"))"
+  [ "$n" -gt 0 ] || return 0
+  for f in "${del[@]}"; do log "    정리 대상: $f"; done
+  [ "$act" = run ] || return 0
+
+  # 1) repodata 에서 빼기 (RPM 파일은 PRUNE_DELAY_HOURS 뒤 삭제)
+  for f in "${del[@]}"; do rm -f "$MIRROR_DIR/$repo/$f"; done
+  update_repodata "$repo"
+  upload_repodata "$repo"
+  oss_enabled && oss_sync_repo "$repo"
+  prune_repodata "$repo"
+  mkdir -p "$PENDING_DIR"
+  while read -r a size name; do
+    [ "$a" = del ] && echo "$(date +%s) $name $size" >> "$PENDING_DIR/$repo"
+  done <<<"$plan"
+  log "    repodata 에서 뺌: ${n}개 (파일은 ${PRUNE_DELAY_HOURS}시간 뒤 다음 prune 때 삭제)"
 }
 
 # ---------- Windows 배포물 ----------
@@ -239,6 +375,20 @@ case "$cmd" in
   repofile)
     [ $# -ge 1 ] || die "사용법: $0 repofile <저장소 ID>"
     upload_repofile "$1" ;;
+  prune)
+    # --delete / --dry-run 이 설정(PRUNE_DELETE)보다 우선
+    act=dry; [ "$PRUNE_DELETE" = 1 ] && act=run
+    case "${1:-}" in --delete) act=run; shift ;; --dry-run) act=dry; shift ;; esac
+    if [ $# -gt 0 ]; then repos=("$@"); else
+      repos=(); for r in $(aws s3 ls "$S3_YUM/" | awk '$1=="PRE" {sub("/$","",$2); print $2}'); do repos+=("$r"); done
+    fi
+    log "보관 정책: $TARGET_OS, 최근 버전 ${KEEP_VERSIONS}개 ($([ "$act" = run ] && echo "정리" || echo "확인만 — 지우지 않음"))"
+    for r in ${repos[@]+"${repos[@]}"}; do
+      if held "$r"; then log "$r: 보류 중이라 건너뜀"; continue; fi
+      [ "$act" = run ] && pull "$r"
+      prune_pending "$r" "$act"
+      prune_repo "$r" "$act"
+    done ;;
   windows)
     [ $# -ge 1 ] || die "사용법: $0 windows <저장소 ID> [폴더]"
     publish_windows "$1" "${2:-$ROOT_DIR/dist/windows/$1}" ;;

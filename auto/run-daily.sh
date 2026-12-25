@@ -9,6 +9,7 @@
 #   4) MODE=notify  → 결과만 Slack 으로
 #      MODE=publish → 새 버전마다 release.sh (빌드·검사·서명·S3 업로드, OSS_OS 면 OSS 사본까지), 결과를 Slack 으로
 #                     같은 버전이라도 함께 빌드하는 구성 요소(감사 플러그인)가 새로 나왔으면 Release+1 로 재빌드·배포
+#      보관 정책 (publish-s3.sh prune): 기본은 확인만, 정리 대상이 바뀐 날만 알림 (PRUNE_DELETE=1 이면 정리)
 #   5) 현황 페이지 갱신 (status-page.sh → <BASE_URL>/status/index.html, 배포 기록은 $STATE_DIR/history.tsv)
 #      (현황 페이지는 기본 OS 만. 다른 OS 의 배포 기록은 history-<os>.tsv)
 #   한 저장소가 실패해도 나머지는 계속 진행. 로그: $LOG_DIR/<날짜>/
@@ -92,8 +93,34 @@ yum 반영: 최대 1시간 (metadata_expire)"
   done
 }
 
+# 보관 정책 (publish-s3.sh prune). 기본은 확인만: 정리 대상이 어제와 달라졌을 때만 Slack 으로 알림.
+#   PRUNE_DELETE=1 (그리고 MODE=publish) 일 때만 정리: repodata 에서 빼고, 하루 뒤 파일 삭제
+run_prune() {  # run_prune <os>
+  export TARGET_OS="$1"; unset TARGETS_FILE
+  . "$AUTO_DIR/lib.sh"
+  local sfx="" tag="[dba-repo]" out last cand del n sz act=--dry-run
+  [ "$TARGET_OS" = al2023 ] || { sfx="-$TARGET_OS"; tag="[dba-repo/$TARGET_OS]"; }
+  out="$DAY_LOG/prune$sfx.tsv"; last="$STATE_DIR/prune-last$sfx.tsv"
+  [ "$MODE" = publish ] && [ "${PRUNE_DELETE:-0}" = 1 ] && act=--delete
+  bash "$AUTO_DIR/publish-s3.sh" prune "$act" > "$out" 2> "$DAY_LOG/prune$sfx.log" \
+    || { notify ":warning: $tag 보관 정책(prune) 실패 — 로그: $HOST:$DAY_LOG/prune$sfx.log"; return 0; }
+  cand="$(awk -F'\t' '$1=="candidate" {printf "• %s: %s\n", $2, $3}' "$out")"
+  read -r n sz < <(awk -F'\t' '$1=="candidate" {n++; s+=$4} END {printf "%d %.1f\n", n, s/1048576}' "$out")
+  del="$(awk -F'\t' '$1=="deleted" {n++; s+=$4} END {if (n) printf "%d개 (%.1f MB)", n, s/1048576}' "$out")"
+  if [ "$act" = --delete ]; then
+    [ "$n" -gt 0 ] && notify "$tag 보관 정책: ${n}개 (${sz} MB) repodata 에서 뺌 — 파일은 ${PRUNE_DELAY_HOURS:-24}시간 뒤 삭제
+$cand"
+    [ -n "$del" ] && notify "$tag 보관 정책: 파일 삭제 $del"
+  elif [ "$n" -gt 0 ] && ! cmp -s <(grep '^candidate' "$out") <(grep '^candidate' "$last" 2>/dev/null); then
+    notify "$tag 보관 정책 확인 (지우지 않음, PRUNE_DELETE=1 이면 정리): ${n}개 ${sz} MB
+$cand"
+  fi
+  cp "$out" "$last"
+}
+
 for os in al2023 $EXTRA_OS; do
   ( run_os "$os" ) || notify ":x: [dba-repo/$os] 처리 중 오류 ($HOST) — 로그: $DAY_LOG"
+  ( run_prune "$os" ) || true
 done
 
 # 현황 페이지 (<BASE_URL>/status/index.html). 실패해도 배포 결과에는 영향 없음

@@ -29,6 +29,16 @@ GIT_PULL=1
 # 원본 tarball(sources/) 보관 일수 (지나면 삭제)
 SOURCES_KEEP_DAYS=7
 
+# 보관 정책 (auto/publish-s3.sh prune, 매일 실행에 포함)
+#   패키지마다 최근 버전 KEEP_VERSIONS 개, 버전마다 가장 높은 Release 하나(최신 버전은 직전 Release 도)만 남김
+#   기본은 확인만 (지우지 않음, 정리 대상이 바뀐 날 Slack 알림). PRUNE_DELETE=1 이고 MODE=publish 일 때만 정리:
+#   repodata 에서 먼저 빼고 PRUNE_DELAY_HOURS 뒤 파일 삭제
+#   정리하려면 권한 추가 필요: IAM s3:DeleteObject (yum/*), OSS RAM 사용자 DeleteObject
+KEEP_VERSIONS=5
+#KEEP_VERSIONS_mysql84=8       # 저장소별 (저장소 ID 의 - 는 _ 로)
+PRUNE_DELETE=0
+#PRUNE_DELAY_HOURS=24
+
 # 함께 처리할 다른 OS (공백 구분). 각 OS 의 대상은 auto/targets-<os>.conf
 #   alinux4: Alibaba Cloud Linux 4 (S3 yum/alinux4/ + 아래 OSS 사본)
 #EXTRA_OS=alinux4

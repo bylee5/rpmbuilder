@@ -12,7 +12,8 @@
 3. 검사를 통과하면 RPM에 서명하고 S3(prod)에 올립니다 (`publish-s3.sh`).
 4. 결과를 Slack으로 알립니다.
 
-검사에 실패하면 S3는 바뀌지 않습니다. 옛 버전 RPM은 지우지 않으므로, 문제가 생기면 `yum downgrade`로 되돌릴 수 있습니다.
+검사에 실패하면 S3는 바뀌지 않습니다. 옛 버전 RPM은 기본으로 지우지 않으므로, 문제가 생기면 `yum downgrade`로 되돌릴 수 있습니다
+(정리는 [보관 정책](#보관-정책-prune)을 켰을 때만).
 
 ```
 s3://dba-repo/
@@ -76,7 +77,7 @@ systemctl start dba-repo-auto        # 바로 한 번 실행
 **IAM 역할 권한** (버킷 `dba-repo`):
 - `s3:ListBucket`
 - `s3:GetObject`, `s3:PutObject`: `yum/*`, `keys/*`, `repos/*`, `windows/*`, `status/*`
-- `s3:DeleteObject`: `yum/*/repodata/*` (옛 메타데이터 정리용)
+- `s3:DeleteObject`: `yum/*/repodata/*` (옛 메타데이터 정리용). 보관 정책으로 RPM 을 정리하려면(`PRUNE_DELETE=1`) `yum/*` 전체
 
 ## 운영
 
@@ -88,8 +89,31 @@ systemctl start dba-repo-auto        # 바로 한 번 실행
 | 확인만 | `bash auto/check-updates.sh [저장소 ID]` |
 | 특정 버전 배포 | `bash auto/release.sh mysql84 8.4.14` (같은 버전 재빌드: `... 8.4.13.1 5`, Release 지정) |
 | Windows 배포물 올리기 | `bash auto/publish-s3.sh windows <저장소 ID>` (`dist/windows/<저장소 ID>`, 설치 스크립트 포함) |
+| 보관 정책 확인 (지우지 않음) | `bash auto/publish-s3.sh prune [저장소 ID...]` (정리: `--delete`, [보관 정책](#보관-정책-prune)) |
 | 새 저장소를 올린 뒤 dba-release 갱신 | `bash auto/publish-s3.sh release` (S3 의 저장소 전부, 버전 = 날짜) |
 | spec·설정 수정 후 재배포 (Release 올림) | 수동: `REL=N bash build-rpm.sh ...` → `publish-s3.sh push <저장소> <rpm>` |
+
+## 보관 정책 (prune)
+
+옛 RPM 이 쌓이지 않도록 저장소마다 남길 버전을 정합니다. **기본은 확인만 하고 아무것도 지우지 않습니다.**
+
+- 남기는 RPM (패키지 이름마다): 최근 버전 `KEEP_VERSIONS`(기본 5)개, 버전마다 가장 높은 Release 하나.
+  최신 버전은 직전 Release 도 하나 더 남깁니다 (재빌드가 잘못됐을 때 되돌리기용).
+  - 예) mysql 8.4.13-1·2·4·8 → 8.4.13-8 만, 최신 8.4.14-1·2·3 → 8.4.14-2·3
+  - 저장소별로 다르게: `KEEP_VERSIONS_mysql84=8` (저장소 ID 의 `-` 는 `_`)
+- 매일 실행에 포함: 정리 대상을 `$LOG_DIR/<날짜>/prune.tsv` 에 남기고, **대상이 전날과 달라졌을 때만** Slack 으로 알립니다.
+- 정리를 켜려면 auto.conf 에 `PRUNE_DELETE=1` (그리고 `MODE=publish`). 권한도 필요합니다: IAM `s3:DeleteObject`(`yum/*`), OSS RAM 사용자 DeleteObject.
+- 정리 순서 (yum 이 캐시한 메타데이터가 가리키는 파일을 바로 지우지 않도록):
+  1. 지울 RPM 을 뺀 repodata 를 올리고 지울 예정 목록(`$STATE_DIR/prune-pending/`)에 기록
+  2. `PRUNE_DELAY_HOURS`(기본 24) 가 지난 뒤 다음 실행 때 S3 (OSS 사본) 의 파일 삭제. 그때 현재 repodata 에 있는 파일은 지우지 않음
+- 보류(`hold`, `hold-<저장소 ID>`) 중인 저장소는 건너뜁니다. 이미 설치된 서버에는 영향이 없고, 내려갈 수 있는 버전 범위만 줄어듭니다.
+
+```bash
+bash auto/publish-s3.sh prune                     # 모든 저장소 확인 (지우지 않음)
+bash auto/publish-s3.sh prune mysql84             # 한 저장소만
+bash auto/publish-s3.sh prune --delete mysql84    # 손으로 정리 (설정과 관계없이)
+TARGET_OS=alinux4 bash auto/publish-s3.sh prune   # 알리바바용 (S3 + OSS 사본)
+```
 
 ## 클라이언트
 
